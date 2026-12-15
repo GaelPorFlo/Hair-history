@@ -1,0 +1,57 @@
+# Hair History
+
+Expediente digital de clientes para estéticas mexicanas (PWA, sin build: HTML + CSS + JS).
+Sitio: https://gaelporflo.github.io/Hair-history/
+
+## Qué hace
+- Cada estilista entra con **su propia cuenta**. La app la saluda por su nombre.
+- Todas las estilistas de un salón ven los mismos clientes; cada cliente y cada visita guarda **quién la registró / atendió**.
+- Fotos de antes y después (Supabase Storage, miniaturas y URLs firmadas), fórmulas, cortes, tratamientos y recordatorio "Por regresar".
+- Borrar clientes (con sus visitas y fotos) y visitas, con reglas por rol.
+
+## Roles y permisos
+| Acción | Administradora | Estilista |
+|---|---|---|
+| Ver clientes y visitas del salón | Sí | Sí |
+| Crear / editar clientes | Sí | Sí |
+| Crear visitas | Sí (a su nombre) | Sí (a su nombre) |
+| Editar / borrar visita | Cualquiera | Solo las suyas |
+| Borrar cliente | Cualquiera | Solo si ella lo registró y todas las visitas son suyas |
+| Equipo (agregar / desactivar), nombre del salón, zona de pruebas | Sí | No |
+
+Las reglas viven en la base de datos (RLS y triggers), no solo en la pantalla.
+
+## Estructura
+```
+index.html  sw.js  manifest.webmanifest
+css/app.css   js/app.js   vendor/supabase.js   img/
+sql/01_esquema … 06_limpieza_version_anterior
+```
+
+## Supabase (prefijo `hairhistory_`)
+- Tablas: `hairhistory_salones`, `hairhistory_staff`, `hairhistory_clientes`, `hairhistory_visitas`.
+- Funciones (`sb.rpc`): `hairhistory_equipo`, `hairhistory_agregar_estilista`, `hairhistory_estado_estilista`, `hairhistory_cambiar_mi_nombre`.
+- Bucket privado: `hairhistory-fotos` (carpeta por salón).
+- En el código solo van la URL y la clave **publishable**. Nunca subas la clave `secret`/`service_role` ni la contraseña de la base de datos.
+
+### Orden de los SQL (SQL Editor de Supabase)
+1. `01_esquema.sql` 2. `02_funciones.sql` 3. `03_politicas.sql` 4. `04_storage.sql`
+5. Edita `05_primer_admin.sql` **solo dentro del SQL Editor** (tu correo, tu nombre, nombre del salón) y ejecútalo una vez. No guardes tu correo real en GitHub.
+6. (Opcional) `06_limpieza_version_anterior.sql` borra la tabla `clients` y la política de la versión anterior.
+
+Los SQL son idempotentes. Un cambio nuevo va en un archivo nuevo (`07_…`), nunca editando uno viejo.
+
+### Agregar una estilista
+1. Supabase → Authentication → Users → Add user (correo + contraseña, marca *Auto Confirm User*).
+2. En la app: Ajustes → Equipo → Agregar estilista (correo + nombre).
+3. Mantén desactivados los registros públicos (Authentication → Sign In / Providers → "Allow new users to sign up" apagado).
+
+## Publicar
+Sube el contenido de esta carpeta a la raíz del repo (rama `main`; Settings → Pages → Deploy from branch → `main` / root).
+Mensaje de commit sugerido: `Hair History v5: cuentas por estilista y borrado de clientes`.
+
+## Versiones y caché
+Cada cambio: sube `?v=N` de `css/app.css`, `js/app.js` y `vendor/supabase.js` en `index.html`, y el nombre `CACHE` en `sw.js` (`hairhistory-vN`). Si no, el celular sigue mostrando la versión anterior.
+
+## Historial
+- v5: cuentas por estilista, atribución de visitas, borrar clientes, estructura según la guía.
