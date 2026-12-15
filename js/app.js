@@ -1,7 +1,7 @@
 /* Hair History · js/app.js · v5
    Conexión a Supabase: URL y clave PÚBLICA (publishable). Los datos los protegen
    las reglas RLS de sql/03_politicas.sql. Nunca pongas aquí la clave secret / service_role. */
-const APP_V='5';
+const APP_V='6';
 const SUPABASE_URL='https://xcvligitjxbwhustcerh.supabase.co';
 const SUPABASE_KEY='sb_publishable_j20njjuw30VPtOLPZBim3w_UojtqR4x';
 const BUCKET='hairhistory-fotos';
@@ -79,8 +79,6 @@ const ini=n=>String(n||'?').trim().split(/\s+/).map(x=>x[0]).slice(0,2).join('')
 const av=(c,s=48)=>c.avatar?`<img class="av" style="width:${s}px;height:${s}px" src="${c.avatar}" alt="">`:`<div class="av" style="width:${s}px;height:${s}px">${esc(ini(c.name))}</div>`;
 const rows=o=>Object.entries(o).filter(([k,v])=>v).map(([k,v])=>`<div class="row"><span>${k}</span><b>${esc(v)}</b></div>`).join('');
 const tags=s=>String(s||'').split(/[,;]/).map(x=>x.trim()).filter(Boolean).map(x=>`<span class="tag">${esc(x)}</span>`).join('');
-const cli=c=>{const l=last(c);return `<a class="li" href="#/client/${c.id}">${av(c)}<div><b>${esc(c.name)}</b><small>${l?ago(l.dt)+' · '+esc(l.svc):'Sin visitas'}</small></div><span class="mu">›</span></a>`};
-const nf=()=>`<h1>No encontrado</h1><a class="btn" href="#/home">Volver al inicio</a>`;
 const dueDate=c=>{const l=last(c);if(!l||!l.ret)return '';const t=new Date(l.dt+'T12:00');t.setDate(t.getDate()+l.ret*7);return ld(t)};
 const dueTxt=c=>{const x=dueDate(c);return x?`<small style="display:block;margin-top:6px;color:${x<today()?'var(--dg)':'var(--gr)'}">${x<today()?'Atrasado desde ':'Volver cerca del '}${fmt(x)}</small>`:''};
 const dueList=()=>{const L=S.clients.map(c=>[c,dueDate(c)]).filter(x=>x[1]&&x[1]<=d(-14)).sort((a,b)=>a[1].localeCompare(b[1])).slice(0,4);return L.length?'<h2>Por regresar</h2>'+L.map(([c,x])=>`<a class="li" href="#/client/${c.id}">${av(c)}<div><b>${esc(c.name)}</b><small>${x<today()?'Atrasado desde ':'Toca el '}${fmt(x)}</small></div><span class="mu">›</span></a>`).join(''):''};
@@ -143,17 +141,82 @@ async function delVisit(cid,vid){const c=S.clients.find(x=>x.id===cid),v=c.visit
   catch(e){busy(0);toast('No se pudo eliminar: '+e.message)}}
 
 /* ---------- Pantallas ---------- */
+let CUR='',lastC='';
+const isDesk=()=>matchMedia('(min-width:1024px)').matches;
+const hd=(h,c='')=>`<header class="sticky ${c}">${h}</header>`;
+const algTxt=p=>{const a=String((p&&p.allergies)||'').trim();return /^(none|ninguna( conocida)?|—|-)?$/i.test(a)?'':a};
+
+/* ---------- Borradores (IndexedDB): lo que escribes no se pierde si sales de la app ---------- */
+const IDB=(()=>{let p;const open=()=>p||(p=new Promise((res,rej)=>{const r=indexedDB.open('hairhistory',1);r.onupgradeneeded=()=>r.result.createObjectStore('drafts');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
+  const tx=(m,f)=>open().then(db=>new Promise((res,rej)=>{const t=db.transaction('drafts',m),q2=f(t.objectStore('drafts'));t.oncomplete=()=>res(q2&&q2.result);t.onerror=()=>rej(t.error)}));
+  return {get:k=>tx('readonly',s=>s.get(k)),set:(k,v)=>tx('readwrite',s=>s.put(v,k)),del:k=>tx('readwrite',s=>s.delete(k)),clear:()=>tx('readwrite',s=>s.clear())}})();
+const snapForm=f=>{const fd=new FormData(f),o={};for(const k of new Set([...fd.keys()]))o[k]=fd.getAll(k);return o};
+function applySnap(f,o){for(const [k,vals] of Object.entries(o)){const els=f.querySelectorAll(`[name="${CSS.escape(k)}"]`);els.forEach(el=>{if(el.type==='checkbox'){el.checked=vals.includes(el.value);el.dispatchEvent(new Event('change',{bubbles:true}))}else{el.value=vals[0]??'';if(el.tagName==='SELECT')el.dispatchEvent(new Event('change',{bubbles:true}))}})}}
+let _dt=null;
+function scheduleDraft(){clearTimeout(_dt);_dt=setTimeout(saveDraft,500)}
+async function saveDraft(){const fk=window._fk,f=document.querySelector('#v form');if(!fk||!f||!S.me)return;
+  try{await IDB.set(fk.key,{u:S.me.id,t:Date.now(),f:snapForm(f),ph:fk.kind==='visit'?draft:null,av:fk.kind==='client'?dAv:''})}catch(e){}}
+function clearDraft(){const k=window._fk&&window._fk.key;window._fk=null;clearTimeout(_dt);if(k)IDB.del(k).catch(()=>{})}
+function discardDraft(){const k=window._fk&&window._fk.key;(k?IDB.del(k):Promise.resolve()).catch(()=>{}).then(()=>go(true))}
+async function afterForm(){const fk=window._fk,f=document.querySelector('#v form');if(!fk||!f)return;
+  if(isDesk())document.querySelectorAll('#v details.sec').forEach(x=>x.open=true);
+  if(fk.kind==='visit')prev();
+  try{const r=await IDB.get(fk.key);
+    if(r&&r.u===S.me.id&&Date.now()-r.t<3*864e5&&window._fk===fk){window._rest=1;applySnap(f,r.f);
+      if(fk.kind==='visit'&&r.ph){draft={before:r.ph.before||'',after:r.ph.after||'',extra:r.ph.extra||[]};prev()}
+      if(fk.kind==='client'&&r.av){dAv=r.av;const im=$('#avp');if(im)im.src=dAv}
+      window._rest=0;const b=$('#dbn');if(b)b.hidden=false}
+    else if(r&&!(Date.now()-r.t<3*864e5))IDB.del(fk.key)}catch(e){window._rest=0}}
+const banner=()=>`<div class="card tip" id="dbn" hidden><small>Recuperamos lo que estabas escribiendo.</small><b onclick="discardDraft()" style="cursor:pointer;padding:6px;font-size:13.5px">Descartar</b></div>`;
+
+/* ---------- Campos de formulario: opciones exactas (con “Otro”) ---------- */
+const OPT={
+  svc:['Corte','Tinte (color completo)','Retoque de raíz','Cobertura de canas','Balayage','Luces / mechas','Matiz / gloss','Decoloración','Corte + tinte','Tratamiento','Alaciado de keratina','Peinado / secado','Otro'],
+  ret:[['2','2 semanas'],['3','3 semanas'],['4','4 semanas'],['5','5 semanas'],['6','6 semanas'],['8','8 semanas'],['10','10 semanas'],['12','12 semanas']],
+  cut:['Corte recto (base)','Capas','Degrafilado','Bob','Lob (bob largo)','Pixie','Shaggy','Corte en U','Corte en V','Despuntado','Fleco / flequillo','Degradado','Otro'],
+  len:['Corto','A la barbilla','A los hombros','Medio','Largo','Muy largo'],
+  color:['Raíz','Color completo','Medios y puntas','Balayage','Luces / mechas','Babylights','Matiz / gloss','Cobertura de canas','Decoloración','Otro'],
+  brand:['Wella','Schwarzkopf','L\'Oréal Professionnel','Redken','Matrix','Davines','Alfaparf','Revlon Professional','Tec Italy','Otro'],
+  dev:['Sin oxidante','10 vol (3%)','20 vol (6%)','30 vol (9%)','40 vol (12%)','Otro'],
+  proc:['10 min','15 min','20 min','25 min','30 min','35 min','40 min','45 min','60 min','Más de 60 min'],
+  treat:['Keratina / alaciado','Botox capilar','Hidratación','Nutrición','Reconstrucción (proteína)','Bond builder (Olaplex u otro)','Cauterización','Tratamiento de cuero cabelludo','Ampolleta','Mascarilla','Otro'],
+  ht:['Lacio','Ondulado','Rizado','Muy rizado (chino)'],
+  nat:['Negro','Castaño oscuro','Castaño medio','Castaño claro','Rubio oscuro','Rubio medio','Rubio claro','Pelirrojo','Canoso / blanco','Mezcla con canas'],
+  alg:['Ninguna conocida','Tintes (PPD)','Amoníaco','Decolorante / peróxido','Látex','Fragancias','Keratina / formol','Cuero cabelludo sensible','Otro']};
+const ov=x=>Array.isArray(x)?x[0]:x,ol=x=>Array.isArray(x)?x[1]:x;
+const inp=(l,n,v='',o={})=>`<label class="f${o.full?' full':''}"><span>${l}</span><input name="${n}" type="${o.type||'text'}" value="${esc(v)}"${o.ph?` placeholder="${esc(o.ph)}"`:''}${o.im?` inputmode="${o.im}"`:''}${o.ac?` autocomplete="${o.ac}"`:''}${o.cap?` autocapitalize="${o.cap}"`:''}></label>`;
+const ta=(l,n,v='',o={})=>`<label class="f full"><span>${l}</span><textarea name="${n}" rows="3"${o.ph?` placeholder="${esc(o.ph)}"`:''}>${esc(v)}</textarea></label>`;
+const sel=(l,n,v='',opts,o={})=>{v=v==null?'':String(v);let vals=opts.map(ov);const hasO=vals.includes('Otro');if(v&&!hasO&&!vals.includes(v))opts=[...opts,[v,v]];vals=opts.map(ov);const isO=hasO&&v&&!vals.includes(v);
+  return `<div class="f${o.full?' full':''}"><span>${l}</span><select name="${n}" aria-label="${esc(l)}" onchange="otroT(this)"><option value="">Elige una opción…</option>${opts.map(x=>`<option value="${esc(ov(x))}"${(String(ov(x))===v||(isO&&ov(x)==='Otro'))?' selected':''}>${esc(ol(x))}</option>`).join('')}</select>${hasO?`<input class="otro" name="${n}__o" placeholder="Escribe cuál" value="${isO?esc(v):''}"${isO?'':' hidden'}>`:''}</div>`};
+const multi=(l,n,v='',opts)=>{const toks=String(v||'').split(/,\s*/).map(x=>x.trim()).filter(Boolean).map(x=>/^(none|ninguna)/i.test(x)?'Ninguna conocida':x),known=toks.filter(t=>opts.includes(t)),rest=toks.filter(t=>!opts.includes(t)).join(', ');
+  return `<div class="f full"><span>${l}</span><div class="mchips">${opts.map(o=>`<label class="mc"><input type="checkbox" name="${n}" value="${esc(o)}" onchange="mcT(this)"${(known.includes(o)||(o==='Otro'&&rest))?' checked':''}><i>${esc(o)}</i></label>`).join('')}</div><input class="otro" name="${n}__o" placeholder="Escribe cuál" value="${esc(rest)}"${rest?'':' hidden'}></div>`};
+function otroT(el){const i=el.parentNode.querySelector('.otro');if(i){const on=el.value==='Otro';i.hidden=!on;if(on&&!window._rest)i.focus()}}
+function mcT(el){const box=el.closest('.f'),all=[...box.querySelectorAll('input[type=checkbox]')];
+  if(el.value==='Ninguna conocida'&&el.checked)all.forEach(x=>{if(x!==el)x.checked=false});else if(el.checked)all.forEach(x=>{if(x.value==='Ninguna conocida')x.checked=false});
+  const o=all.find(x=>x.value==='Otro'),i=box.querySelector('.otro');if(i){i.hidden=!(o&&o.checked);if(o&&o.checked&&el===o&&!window._rest)i.focus()}}
+// Lee el formulario: si eligió “Otro”, usa lo que escribió. Devuelve null y avisa si falta ese texto.
+function fdata(form){const fd=new FormData(form),o={};
+  for(const k of new Set([...fd.keys()])){if(k.endsWith('__o'))continue;const all=fd.getAll(k),otro=(fd.get(k+'__o')||'').toString().trim();
+    if(form.querySelector(`input[type=checkbox][name="${CSS.escape(k)}"]`)){if(all.includes('Otro')&&!otro){toast('Escribe cuál en “Otro”');return null}o[k]=all.map(x=>x==='Otro'?otro:x).filter(Boolean).join(', ')}
+    else{let v=String(all[0]||'');if(v==='Otro'){if(!otro){toast('Escribe cuál en “Otro”');return null}v=otro}o[k]=v.trim()}}
+  return o}
+const phoneOk=p=>{const n=String(p||'').replace(/\D/g,'');return !p||(n.length>=10&&n.length<=13)};
+
+/* ---------- Inicio ---------- */
 function home(){const A=S.clients,ym=today().slice(0,7),all=A.flatMap(c=>c.visits.map(v=>({c,v}))).sort((a,b)=>b.v.dt.localeCompare(a.v.dt));
   const month=all.filter(z=>z.v.dt.startsWith(ym)),mine=month.filter(z=>z.v.stylistId===S.me.id).length;
-  const h=new Date().getHours(),g=h<12?'Buenos días':h<19?'Buenas tardes':'Buenas noches',r=[...A].sort((a,b)=>((last(b)||{dt:b.reg}).dt).localeCompare((last(a)||{dt:a.reg}).dt)).slice(0,4),x=all[0];
+  const h=new Date().getHours(),g=h<12?'Buenos días':h<19?'Buenas tardes':'Buenas noches',r=[...A].sort((a,b)=>((last(b)||{dt:b.reg}).dt).localeCompare((last(a)||{dt:a.reg}).dt)).slice(0,5),x=all[0];
   const standalone=matchMedia('(display-mode: standalone)').matches;
-  return `<div class="top"><div class="brand">${MK()}<div><div class="logo">${esc(S.salon.nombre)}</div><small>Hair History</small></div></div><a href="#/settings"><div class="av" style="width:44px;height:44px">${esc(ini(S.me.nombre))}</div></a></div>
-<h1>${g}, ${esc(S.me.nombre.split(' ')[0])}</h1><p class="mu" style="margin:0 0 16px">Cada detalle, cada visita, cada vez.</p>
+  return hd(`<div class="top"><div class="brand">${MK()}<div><div class="logo">${esc(S.salon.nombre)}</div><small>Hair History</small></div></div><a href="#/settings" aria-label="Ajustes"><div class="av" style="width:44px;height:44px">${esc(ini(S.me.nombre))}</div></a></div>`,'hhome')+
+`<h1>${g}, ${esc(S.me.nombre.split(' ')[0])}</h1><p class="mu" style="margin:0 0 16px">Cada detalle, cada visita, cada vez.</p>
 ${prefs.tip&&!standalone?`<div class="card tip"><small>Tip: agrega Hair History a tu pantalla de inicio — mira <a href="#/settings" style="text-decoration:underline">cómo</a>.</small><b onclick="prefs.tip=false;savePrefs();go(true)" style="cursor:pointer;padding:6px">✕</b></div>`:''}
-<div class="grid"><div class="card stat"><b>${A.length}</b><small>Clientes registrados</small></div><div class="card stat"><b>${A.filter(c=>c.reg.startsWith(ym)).length}</b><small>Nuevos este mes</small></div><div class="card stat"><b>${mine}</b><small>Mis visitas este mes</small><small style="display:block;font-size:11.5px">${month.length} en todo el salón</small></div><div class="card stat"><small>Actividad reciente</small><div style="font-size:13.5px;margin-top:6px"><b style="font-family:inherit;font-size:14px">${x?esc(x.c.name):'—'}</b>${x?esc(x.v.svc)+' · '+fmt(x.v.dt)+'<br><small>Atendió '+esc(vName(x.v))+'</small>':''}</div></div></div>
-<h2>Accesos rápidos</h2><div class="qa"><a href="#/new-client"><span>＋</span>Nuevo cliente</a><a href="#/new"><span>✂</span>Nueva visita</a><a href="#/clients" onclick="setTimeout(()=>$('#q')&&$('#q').focus(),60)"><span>⌕</span>Buscar</a></div>
-${A.length?'':`<div class="card" style="margin-top:16px;text-align:center"><b>Aún no hay clientes</b><p class="mu" style="margin:6px 0 12px">Toca “Nuevo cliente” para registrar a la primera.${isAdmin()?' También puedes cargar clientes de ejemplo desde Ajustes.':''}</p></div>`}
-${dueList()}${r.length?'<h2>Clientes recientes</h2>':''}${r.map(c=>{const l=last(c);return `<a class="li" href="#/client/${c.id}">${av(c,54)}<div><b>${esc(c.name)}</b><small>Última visita ${l?fmt(l.dt):'—'}</small><small>${l?esc(l.svc)+' · '+esc(vName(l)):''}</small></div><span class="mu">›</span></a>`}).join('')}`}
+<div class="cols"><div><div class="grid"><div class="card stat"><b>${A.length}</b><small>Clientes registrados</small></div><div class="card stat"><b>${A.filter(c=>c.reg.startsWith(ym)).length}</b><small>Nuevos este mes</small></div><div class="card stat"><b>${mine}</b><small>Mis visitas este mes</small><small style="display:block;font-size:11.5px">${month.length} en todo el salón</small></div><div class="card stat"><small>Actividad reciente</small><div style="font-size:13.5px;margin-top:6px"><b style="font-family:inherit;font-size:14px">${x?esc(x.c.name):'—'}</b>${x?esc(x.v.svc)+' · '+fmt(x.v.dt)+'<br><small>Atendió '+esc(vName(x.v))+'</small>':''}</div></div></div>
+<h2>Accesos rápidos</h2><div class="qa"><a href="#/new-client"><span>＋</span>Nuevo cliente</a><a href="#/new"><span>✂</span>Nueva visita</a><a href="#/clients" onclick="setTimeout(()=>$('#q')&&$('#q').focus(),80)"><span>⌕</span>Buscar</a></div></div>
+<div>${A.length?'':`<div class="card" style="text-align:center"><b>Aún no hay clientes</b><p class="mu" style="margin:6px 0 12px">Toca “Nuevo cliente” para registrar a la primera.${isAdmin()?' También puedes cargar clientes de ejemplo desde Ajustes.':''}</p></div>`}
+${dueList()}${r.length?'<h2>Clientes recientes</h2>':''}${r.map(c=>{const l=last(c);return `<a class="li" href="#/client/${c.id}">${av(c,54)}<div><b>${esc(c.name)}</b><small>Última visita ${l?fmt(l.dt):'—'}</small><small>${l?esc(l.svc)+' · '+esc(vName(l)):''}</small></div><span class="mu">›</span></a>`}).join('')}</div></div>`}
+
+/* ---------- Clientes ---------- */
+const cli=c=>{const l=last(c);return `<a class="li${c.id===CUR?' sel':''}" href="#/client/${c.id}">${av(c)}<div><b>${esc(c.name)}</b><small>${l?ago(l.dt)+' · '+esc(l.svc):'Sin visitas'}</small></div><span class="mu">›</span></a>`};
 function listHTML(){const dg=s=>String(s||'').replace(/\D/g,''),k=q.trim().toLowerCase();
   let L=S.clients.filter(c=>!k||c.name.toLowerCase().includes(k)||(dg(k)&&dg(c.phone).includes(dg(k))));
   if(flt==='mine')L=L.filter(c=>c.visits.some(v=>v.stylistId===S.me.id));else if(flt!=='all')L=L.filter(c=>{const l=last(c);return l&&l[flt]});
@@ -161,110 +224,135 @@ function listHTML(){const dg=s=>String(s||'').replace(/\D/g,''),k=q.trim().toLow
   return L.length?L.map(cli).join(''):'<p class="mu" style="text-align:center;padding:30px">No hay clientes con esa búsqueda.</p>'}
 function list(){$('#cl').innerHTML=listHTML()}
 function clients(){const f=[['all','Todos'],['mine','Mis clientes'],['color','Color'],['cut','Corte'],['treat','Tratamiento']];
-  return `<div class="top"><h1 style="margin:8px 0">Clientes</h1><a class="btn" style="min-height:42px" href="#/new-client">＋ Nuevo</a></div>
-<input id="q" type="search" placeholder="Buscar por nombre o teléfono" value="${esc(q)}" oninput="q=this.value;list()">
-<div class="chips">${f.map(x=>`<span class="chip ${flt===x[0]?'on':''}" onclick="flt='${x[0]}';go(true)">${x[1]}</span>`).join('')}<span class="chip" onclick="sortBy=sortBy==='az'?'recent':'az';go(true)">Orden: ${sortBy==='az'?'A–Z':'Recientes'}</span></div><div id="cl">${listHTML()}</div>`}
+  return hd(`<div class="top"><h1 style="margin:0">Clientes</h1><a class="btn sm" href="#/new-client">＋ Nuevo</a></div>
+<input id="q" type="search" placeholder="Buscar por nombre o teléfono" value="${esc(q)}" oninput="q=this.value;list()" style="margin-top:10px" autocomplete="off">
+<div class="chips">${f.map(x=>`<span class="chip ${flt===x[0]?'on':''}" onclick="flt='${x[0]}';go(true)">${x[1]}</span>`).join('')}<span class="chip" onclick="sortBy=sortBy==='az'?'recent':'az';go(true)">Orden: ${sortBy==='az'?'A–Z':'Recientes'}</span></div>`,'hlist')+`<div id="cl">${listHTML()}</div>`}
+const emptyDetail=()=>`<div class="card" style="text-align:center;padding:48px 20px;margin-top:6px">${MK('big')}<h2 style="margin:16px 0 6px">Elige un cliente</h2><p class="mu" style="margin:0 0 18px">Selecciónalo en la lista para ver su historial, fórmulas y fotos.</p><a class="btn" href="#/new-client">＋ Nuevo cliente</a></div>`;
+const mdWrap=r=>`<div class="md"><aside class="md-l" id="mdl">${clients()}</aside><section class="md-r">${r}</section></div>`;
+
 function profile(c){const l=last(c),lc=lastOf(c,'cut'),lf=lastOf(c,'formula'),lt=lastOf(c,'treat'),h=c.hair||{},p=c.pref||{};
-  const al=p.allergies&&!/^(none|ninguna|—)$/i.test(p.allergies)?p.allergies:'';
+  const al=algTxt(p);
   const recall=l?`<div class="hero"><div class="hp">${l.after?`<img src="${PU(l.after)}" data-s="${l.after}" onclick="zp(this)" alt="${esc(c.name)}">`:''}</div><div><small>ÚLTIMA VISITA</small><b class="serif">${ago(l.dt)}</b><small>${fmt(l.dt)} · ${esc(l.svc)}</small><small style="display:block">Atendió ${esc(vName(l))}</small>${dueTxt(c)}</div></div>
 ${al||p.instructions?`<div class="card warn"><b>Ojo con esto</b>${rows({Alergias:al,Preferencias:p.instructions})}</div>`:''}
-<div class="card"><b>Cómo se hizo</b>${rows({Corte:lc?[lc.cut,lc.len].filter(Boolean).join(' · '):'','Notas del corte':lc&&lc.cutNote,'Fórmula de color':lf?[lf.formula,lf.brand,lf.dev,lf.proc].filter(Boolean).join(' · '):'',Tratamiento:lt?[lt.treat,lt.tProd].filter(Boolean).join(' — '):'',Productos:l.prods||l.style,'Para la próxima':l.next})}</div>`:'<div class="card mu">Aún no hay visitas — toca Nueva visita después de su primera cita.</div>';
+<div class="card"><b>Cómo se hizo</b>${rows({Corte:lc?[lc.cut,lc.len].filter(Boolean).join(' · '):'','Notas del corte':lc&&lc.cutNote,'Fórmula de color':lf?[lf.formula,lf.brand,lf.dev,lf.proc].filter(Boolean).join(' · '):'',Tratamiento:lt?[lt.treat,lt.tProd].filter(Boolean).join(' — '):'',Productos:l.prods||l.style,'Para la próxima':l.next})}</div>`:`${al||p.instructions?`<div class="card warn"><b>Ojo con esto</b>${rows({Alergias:al,Preferencias:p.instructions})}</div>`:''}<div class="card mu">Aún no hay visitas — toca Nueva visita después de su primera cita.</div>`;
   let body='';
-  if(tab==='profile')body=recall+`<div class="card"><b>Datos personales</b>${rows({Nombre:c.name,'Teléfono':c.phone,Correo:c.email,'Cumpleaños':c.bday&&fmt(c.bday),Registro:fmt(c.reg),'Registrado por':cBy(c),Notas:c.notes})}</div>
+  if(tab==='profile')body=`<div class="pcols"><div>${recall}</div><div><div class="card"><b>Datos personales</b>${rows({Nombre:c.name,'Teléfono':c.phone,Correo:c.email,'Cumpleaños':c.bday&&fmt(c.bday),Registro:fmt(c.reg),'Registrado por':cBy(c),Notas:c.notes})}</div>
 <div class="card"><b>Características del cabello</b>${rows({Tipo:h.type,'Color natural':h.natural,'Color actual':h.current,Largo:h.length,Textura:h.texture,Estado:h.condition,'Cuero cabelludo':h.scalp,Consideraciones:h.considerations})}</div>
-<div class="card"><b>Preferencias</b>${rows({'Estilos favoritos':p.styles,'Colores favoritos':p.colors,'Le gusta':p.likes,'No le gusta':p.dislikes,'Alergias':p.allergies,Instrucciones:p.instructions})}</div>
+<div class="card"><b>Preferencias</b>${rows({'Estilos favoritos':p.styles,'Colores favoritos':p.colors,'Le gusta':p.likes,'No le gusta':p.dislikes,'Alergias':p.allergies,Instrucciones:p.instructions})}</div></div></div>
 ${canDelClient(c)?`<button class="btn dng f" style="margin-top:6px" onclick="delClient('${c.id}')">Eliminar cliente</button>`:`<p class="mu" style="text-align:center;font-size:13px">Para eliminar a este cliente, pídeselo a la administradora.</p>`}`;
   if(tab==='history')body=vs(c).length?`<div class="tl">${vs(c).map(v=>`<a class="card" href="#/visit/${c.id}/${v.id}"><small>${fmt(v.dt)} · Atendió ${esc(vName(v))}</small><div style="display:flex;gap:10px;margin-top:6px">${v.after?`<img src="${PU(v.after)}" loading="lazy" style="width:54px;height:70px;object-fit:cover;border-radius:10px" alt="">`:''}<div><b>${esc(v.svc)}</b><br><small>${esc([v.cut,v.formula,v.treat].filter(Boolean).join(' · '))}</small></div></div></a>`).join('')}</div>`:'<p class="mu">Aún no hay visitas registradas.</p>';
   if(tab==='gallery')body=vs(c).map(v=>`<h2 style="font-size:17px;margin:14px 0 8px">${fmt(v.dt)} — ${esc(v.svc)}</h2><div class="ph">${[['Antes',v.before],['Después',v.after],...(v.extra||[]).map((e,i)=>['Ref. '+(i+1),e])].filter(x=>x[1]).map(x=>`<figure><img src="${PU(x[1])}" data-s="${x[1]}" loading="lazy" alt="${esc(c.name+' · '+x[0]+' · '+fmt(v.dt))}" onclick="zp(this)"><figcaption>${x[0]}</figcaption></figure>`).join('')}</div>`).join('')||'<p class="mu">Aún no hay fotos.</p>';
-  return `<a href="#/clients" class="mu">‹ Clientes</a><div class="card" style="text-align:center;margin-top:10px">${av(c,88)}<h1 style="margin:8px 0 2px">${esc(c.name)}</h1><a class="mu" href="tel:${esc(c.phone)}">${esc(c.phone)}</a><div style="display:flex;gap:10px;margin-top:14px"><a class="btn f" href="#/new/${c.id}">＋ Nueva visita</a><a class="btn o" href="#/client/${c.id}/edit">Editar</a></div></div>
+  return hd(`<a href="#/clients" class="mu back only-m">‹ Clientes</a><div class="mini">${av(c,34)}<b>${esc(c.name)}</b></div><a class="btn sm" href="#/new/${c.id}">＋ Visita</a>`,'hprof')+
+`<div class="card" style="text-align:center;margin-top:6px">${av(c,88)}<h1 style="margin:8px 0 2px">${esc(c.name)}</h1><a class="mu" href="tel:${esc(c.phone)}">${esc(c.phone)}</a><div style="display:flex;gap:10px;margin-top:14px"><a class="btn f" href="#/new/${c.id}">＋ Nueva visita</a><a class="btn o" href="#/client/${c.id}/edit">Editar</a></div></div>
 <div class="tabs">${[['profile','Perfil'],['history','Historial'],['gallery','Galería']].map(t=>`<a class="${tab===t[0]?'on':''}" href="javascript:void 0" onclick="tab='${t[0]}';go(true)">${t[1]}</a>`).join('')}</div>${body}`}
+
+/* ---------- Visita ---------- */
 const cmp=(a,al,b,bl)=>`<div class="cmp">${[[a,al],[b,bl]].map(x=>x[0]?`<figure style="margin:0"><img src="${PU(x[0])}" data-s="${x[0]}" alt="${esc(x[1])}" onclick="zp(this)"><figcaption>${esc(x[1])}</figcaption></figure>`:'').join('')}</div>`;
 function visit(c,v){const L=vs(c),prev=L[L.findIndex(x=>x.id===v.id)+1],mine=canEditVisit(v);
-  return `<a href="#/client/${c.id}" class="mu" onclick="tab='history'">‹ ${esc(c.name)}</a><h1>${esc(v.svc)}</h1><p class="mu" style="margin:0 0 14px">${fmt(v.dt)} · Atendió ${esc(vName(v))}</p>
+  return hd(`<a href="#/client/${c.id}" class="mu back" onclick="tab='history'">‹ ${esc(c.name)}</a>${mine?`<a class="btn sm o" href="#/visit/${c.id}/${v.id}/edit">Editar</a>`:''}`,'hprof')+
+`<h1>${esc(v.svc)}</h1><p class="mu" style="margin:0 0 14px">${fmt(v.dt)} · Atendió ${esc(vName(v))}</p>
 <h2 style="font-size:18px;margin-top:6px">Antes y después</h2>${cmp(v.before,'Antes · '+fmt(v.dt),v.after,'Después · '+fmt(v.dt))}
 ${prev&&prev.after?`<h2 style="font-size:18px">Antes vs. ahora</h2>${cmp(prev.after,'Resultado anterior · '+fmt(prev.dt)+' · '+prev.svc,v.after,'Esta visita · '+fmt(v.dt)+' · '+v.svc)}`:''}
 <div class="card">${rows({Atendió:vName(v),'Volver en':v.ret&&v.ret+' semanas',Duración:v.dur,Corte:[v.cut,v.len,v.layers&&'Capas '+v.layers,v.bangs&&'Fleco: '+v.bangs].filter(Boolean).join(' · '),'Notas del corte':v.cutNote,Color:v.color,Marca:v.brand,'Fórmula':v.formula,Oxidante:v.dev,Exposición:v.proc,'Notas de color':v.cNote,Tratamiento:[v.treat,v.tBrand].filter(Boolean).join(' · '),Producto:v.tProd,Aplicación:v.tHow,Shampoo:v.shampoo,Acondicionador:v.cond,Mascarilla:v.mask,Peinado:v.style,Otros:v.other,Productos:v.prods,'Estado del cabello':v.cond2,'Opinión de la cliente':v.feedback,Recomendaciones:v.rec,'Para la próxima':v.next,Precio:prefs.showPrice?v.price:''})}</div>
 ${(v.extra||[]).length?`<div class="ph">${v.extra.map(e=>`<img src="${PU(e)}" data-s="${e}" loading="lazy" onclick="zp(this)" alt="">`).join('')}</div>`:''}
-${mine?`<a class="btn o f" style="margin-top:12px" href="#/visit/${c.id}/${v.id}/edit">Editar visita</a><button class="btn dng f" style="margin-top:10px" onclick="delVisit('${c.id}','${v.id}')">Eliminar visita</button>`:`<p class="mu" style="text-align:center;margin-top:14px;font-size:13px">Esta visita la registró ${esc(vName(v))}. Solo ella o la administradora pueden editarla.</p>`}`}
-const inp=(l,n,v='',o={})=>{const os=o.opts&&v&&!o.opts.includes(v)?[...o.opts,v]:o.opts;return `<label class="f"><span>${l}</span>${os?`<select name="${n}"><option value="">—</option>${os.map(x=>`<option${x==v?' selected':''}>${esc(x)}</option>`).join('')}</select>`:o.t?`<textarea name="${n}">${esc(v)}</textarea>`:`<input name="${n}" type="${o.type||'text'}" value="${esc(v)}"${o.ph?` placeholder="${o.ph}"`:''}>`}</label>`};
-const sec=(n,t,b,open)=>`<details class="sec"${open?' open':''}><summary><i>${n}</i>${t}</summary><div class="body">${b}</div></details>`;
-function prev(){const sl=(k,l,s)=>s?`<div style="position:relative"><img src="${PU(s)}" alt=""></div>`:`<label><b style="font-size:24px">＋</b>${l}<input type="file" accept="image/*" hidden onchange="pick('${k}',this)"></label>`;
-  $('#pv').innerHTML=`<div class="up">${sl('before','Antes',draft.before)}${sl('after','Después',draft.after)}</div><small>Fotos de referencia</small><div class="up" style="margin-top:6px">${draft.extra.map(s=>`<img src="${PU(s)}" alt="">`).join('')}<label><b style="font-size:24px">＋</b>Agregar fotos<input type="file" accept="image/*" multiple hidden onchange="pick('extra',this)"></label></div>${draft.before||draft.after||draft.extra.length?'<a class="mu" style="text-decoration:underline" onclick="draft={before:\'\',after:\'\',extra:[]};prev()">Quitar fotos</a>':''}`}
-const rs=(src,m,q)=>new Promise(r=>{const i=new Image();i.onload=()=>{const k=Math.min(1,m/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);r(c.toDataURL('image/jpeg',q))};i.src=src});
-const rimg=(f,m=1280,q=.75)=>new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(rs(fr.result,m,q));fr.readAsDataURL(f)});
-async function pick(k,el){for(const f of el.files){const s=await rimg(f,k==='avatar'?200:1280,k==='avatar'?.8:.75);if(k==='extra')draft.extra.push(s);else if(k==='avatar')dAv=s;else draft[k]=s}if(k==='avatar')$('#avp').src=dAv;else prev()}
-const SV=['Corte','Tinte','Balayage','Luces / mechas','Matiz / gloss','Corte + tinte','Tratamiento','Alaciado de keratina','Peinado / secado','Otro'];
+${mine?`<button class="btn dng f" style="margin-top:14px" onclick="delVisit('${c.id}','${v.id}')">Eliminar visita</button>`:`<p class="mu" style="text-align:center;margin-top:14px;font-size:13px">Esta visita la registró ${esc(vName(v))}. Solo ella o la administradora pueden editarla.</p>`}`}
+
+/* ---------- Fotos del formulario ---------- */
+const sec=(n,t,b,open)=>`<details class="sec"${open?' open':''}><summary><i>${n}</i>${t}</summary><div class="body"><div class="fg2">${b}</div></div></details>`;
+function prev(){const el=$('#pv');if(!el)return;const sl=(k,l,s)=>s?`<div style="position:relative"><img src="${PU(s)||s}" alt=""></div>`:`<label><b style="font-size:24px">＋</b>${l}<input type="file" accept="image/*" hidden onchange="pick('${k}',this)"></label>`;
+  el.innerHTML=`<div class="up">${sl('before','Antes',draft.before)}${sl('after','Después',draft.after)}</div><small>Fotos de referencia</small><div class="up" style="margin-top:6px">${draft.extra.map(s=>`<img src="${PU(s)||s}" alt="">`).join('')}<label><b style="font-size:24px">＋</b>Agregar fotos<input type="file" accept="image/*" multiple hidden onchange="pick('extra',this)"></label></div>${draft.before||draft.after||draft.extra.length?'<a class="mu" style="text-decoration:underline;cursor:pointer" onclick="draft={before:\'\',after:\'\',extra:[]};prev();scheduleDraft()">Quitar fotos</a>':''}`}
+const rs=(src,m,q2)=>new Promise(r=>{const i=new Image();i.onload=()=>{const k=Math.min(1,m/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);r(c.toDataURL('image/jpeg',q2))};i.src=src});
+const rimg=(f,m=1280,q2=.75)=>new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(rs(fr.result,m,q2));fr.readAsDataURL(f)});
+async function pick(k,el){for(const f of el.files){const s=await rimg(f,k==='avatar'?200:1280,k==='avatar'?.8:.75);if(k==='extra')draft.extra.push(s);else if(k==='avatar')dAv=s;else draft[k]=s}if(k==='avatar')$('#avp').src=dAv;else prev();scheduleDraft()}
+
+/* ---------- Nueva / editar visita ---------- */
+function filtC(t){const s=$('#cid');if(!s)return;const cur=s.value,k=t.trim().toLowerCase(),dg=x=>String(x||'').replace(/\D/g,'');
+  const L=[...S.clients].filter(c=>!k||c.name.toLowerCase().includes(k)||(dg(k)&&dg(c.phone).includes(dg(k)))||c.id===cur).sort((a,b)=>a.name.localeCompare(b.name));
+  s.innerHTML=`<option value="">Elige un cliente…</option><option value="__new">＋ Nuevo cliente</option>`+L.map(x=>`<option value="${x.id}"${x.id===cur?' selected':''}>${esc(x.name)}</option>`).join('');if(cur==='__new')s.value='__new'}
+function cidT(el){const q3=$('#qc');if(q3)q3.hidden=el.value!=='__new';if(el.value==='__new'&&!window._rest){const n=document.querySelector('[name=q_name]');if(n)n.focus()}}
 function visitForm(c,v){const o=v||{dt:today()};draft={before:o.before||'',after:o.after||'',extra:[...(o.extra||[])]};window._vc=c?c.id:'';window._vid=v?v.id:'';
-  setTimeout(prev,0);
-  return `<a href="javascript:history.back()" class="mu">‹ Atrás</a><h1>${v?'Editar visita':'Nueva visita'}</h1><form id="vf" onsubmit="return saveV(event)">
-${c?`<div class="li">${av(c)}<div><b>${esc(c.name)}</b><small>${esc((c.pref&&c.pref.allergies&&!/^(none|ninguna|—)$/i.test(c.pref.allergies)?'⚠ '+c.pref.allergies:(c.pref&&c.pref.instructions))||'').slice(0,70)}</small></div></div>`:`<label class="f"><span>Cliente</span><select name="cid" required><option value="">Elige un cliente…</option>${[...S.clients].sort((a,b)=>a.name.localeCompare(b.name)).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></label>`}
-<p class="mu" style="margin:-2px 2px 12px;font-size:13px">Atiende: <b style="color:var(--tx)">${esc(v?vName(v):S.me.nombre)}</b></p>
-${sec(1,'Fotos','<div id="pv"></div>',1)}
-${sec(2,'Servicio',inp('Fecha','dt',o.dt,{type:'date'})+inp('Servicio','svc',o.svc,{opts:SV})+inp('Volver en (semanas)','ret',o.ret,{opts:['2','4','6','8','10','12']}),1)}
-${sec(3,'Corte',inp('Cómo se cortó','cut',o.cut)+inp('Largo','len',o.len,{opts:['Corto','A la barbilla','Medio','Largo']})+inp('Notas para la próxima','cutNote',o.cutNote,{t:1}))}
-${sec(4,'Color',inp('Técnica / zona','color',o.color,{opts:['Raíz','Color completo','Balayage','Luces / mechas','Matiz / gloss','Cobertura de canas']})+inp('Marca','brand',o.brand,{opts:['Wella','Schwarzkopf','L\'Oréal Pro','Redken','Matrix','Davines','Olaplex']})+inp('Fórmula','formula',o.formula)+inp('Oxidante','dev',o.dev,{opts:['5 vol','10 vol','20 vol','30 vol','40 vol','Sin oxidante']})+inp('Tiempo de exposición','proc',o.proc,{opts:['10 min','15 min','20 min','30 min','35 min','45 min','60 min']}))}
-${sec(5,'Tratamiento y productos',inp('Tratamiento','treat',o.treat)+inp('Productos usados / recomendados','prods',o.prods,{t:1}))}
-${sec(6,'Para la próxima cita',inp('Qué recordar para la próxima','next',o.next,{t:1}))}
-<div class="bar"><button class="btn f" type="submit">Guardar visita</button></div></form>`}
-async function saveV(e){e.preventDefault();const fd=Object.fromEntries(new FormData(e.target)),cid=fd.cid||_vc,c=S.clients.find(x=>x.id===cid);
-  if(!c){toast('Elige un cliente');return false}delete fd.cid;
+  window._fk={key:v?'v:edit:'+v.id:'v:new:'+(c?c.id:''),kind:'visit'};const al=c?algTxt(c.pref):'';
+  const pick2=c?`<div class="li" style="margin-top:4px">${av(c)}<div><b>${esc(c.name)}</b><small>${esc((al?'⚠ '+al:(c.pref&&c.pref.instructions)||'')).slice(0,80)}</small></div></div>`
+  :`<div class="card"><label class="f"><span>Cliente</span><input type="search" id="cq" placeholder="Buscar por nombre o teléfono" oninput="filtC(this.value)" autocomplete="off"></label><div class="f" style="margin-bottom:0"><select name="cid" id="cid" aria-label="Cliente" onchange="cidT(this)"><option value="">Elige un cliente…</option><option value="__new">＋ Nuevo cliente</option>${[...S.clients].sort((a,b)=>a.name.localeCompare(b.name)).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></div>
+<div id="qc" hidden class="qc"><b class="serif" style="font-size:18px;display:block;margin:6px 0 8px">Datos del cliente nuevo</b>${inp('Nombre completo *','q_name','',{ac:'off',cap:'words'})}${inp('Teléfono / WhatsApp','q_phone','',{type:'tel',im:'tel',ac:'off'})}${multi('Alergias o sensibilidades','q_alg','',OPT.alg)}</div></div>`;
+  return hd(`<a href="javascript:history.back()" class="mu back">‹ Atrás</a><b class="htitle">${v?'Editar visita':'Nueva visita'}</b><span style="width:56px"></span>`,'hform')+`<div class="fwrap">${banner()}<form id="vf" onsubmit="return saveV(event)" novalidate>
+${pick2}
+<p class="mu" style="margin:6px 2px 12px;font-size:13px">Atiende: <b style="color:var(--tx)">${esc(v?vName(v):S.me.nombre)}</b></p>
+${sec(1,'Fotos','<div id="pv" class="full"></div>',1)}
+${sec(2,'Servicio',inp('Fecha','dt',o.dt,{type:'date'})+sel('Servicio *','svc',o.svc,OPT.svc)+sel('Volver en','ret',o.ret,OPT.ret),1)}
+${sec(3,'Corte',sel('Cómo se cortó','cut',o.cut,OPT.cut)+sel('Largo','len',o.len,OPT.len)+ta('Notas para la próxima','cutNote',o.cutNote))}
+${sec(4,'Color',sel('Técnica / zona','color',o.color,OPT.color)+sel('Marca','brand',o.brand,OPT.brand)+inp('Fórmula (nivel / tono y proporción)','formula',o.formula,{ph:'Ej. 7.1 + 20 vol, 1:1'})+sel('Oxidante','dev',o.dev,OPT.dev)+sel('Tiempo de exposición','proc',o.proc,OPT.proc))}
+${sec(5,'Tratamiento y productos',sel('Tratamiento','treat',o.treat,OPT.treat)+ta('Productos usados o recomendados','prods',o.prods))}
+${sec(6,'Para la próxima cita',ta('Qué recordar para la próxima','next',o.next))}
+<div class="bar"><button class="btn f" type="submit">Guardar visita</button></div></form></div>`}
+async function saveV(e){e.preventDefault();const fd=fdata(e.target);if(!fd)return false;
+  const cid=fd.cid||_vc;let c=S.clients.find(x=>x.id===cid),nc=null;
+  if(!cid){toast('Elige un cliente o crea uno nuevo');return false}
+  if(cid==='__new'){if(!fd.q_name){toast('Escribe el nombre del cliente nuevo');return false}if(!phoneOk(fd.q_phone)){toast('Revisa el teléfono: debe tener 10 dígitos');return false}}
+  else if(!c){toast('Elige un cliente');return false}
   if(!fd.svc){toast('Elige el servicio realizado');return false}
   if(!fd.dt)fd.dt=today();
-  const btn=e.target.querySelector('button[type=submit]');btn.disabled=true;btn.textContent='Subiendo fotos…';busy(1,'Guardando visita…');
-  const old=c.visits.find(x=>x.id===_vid),fresh=[];
+  const {cid:_x,q_name,q_phone,q_alg,...vf}=fd;
+  const btn=e.target.querySelector('button[type=submit]');btn.disabled=true;btn.textContent='Guardando…';busy(1,'Guardando visita…');
+  const old=c&&c.visits.find(x=>x.id===_vid),fresh=[];
   const U=async s=>{const r=await upd(s);if(r&&r!==s)fresh.push(r);return r};
   try{const B=await U(draft.before),A=await U(draft.after),X=[];for(const x of draft.extra)X.push(await U(x));
-    const r={...old,...fd,id:_vid||uid(),stylistId:old?old.stylistId:S.me.id,stylist:old?old.stylist:S.me.nombre,before:B,after:A,extra:X};
+    if(cid==='__new'){nc={id:uid(),reg:today(),visits:[],email:'',name:q_name.trim(),phone:q_phone||'',bday:'',notes:'',avatar:'',hair:{},pref:{allergies:q_alg||'',instructions:''}};await saveClient(nc,true);S.clients.push(nc);c=nc}
+    const r={...old,...vf,id:_vid||uid(),stylistId:old?old.stylistId:S.me.id,stylist:old?old.stylist:S.me.nombre,before:B,after:A,extra:X};
     await saveVisit(c,r,!old);
     if(old){try{await rmPhotos(phs(old).filter(x=>!phs(r).includes(x)))}catch(err){}}
     if(old)c.visits[c.visits.indexOf(old)]=r;else c.visits.push(r);
-    busy(0);toast('Visita guardada ✓');tab='history';location.hash='#/client/'+cid}
-  catch(err){try{await rmPhotos(fresh)}catch(x){}busy(0);btn.disabled=false;btn.textContent='Guardar visita';toast('No se pudo guardar: '+err.message)}
+    clearDraft();busy(0);toast(nc?'Cliente y visita guardados ✓':'Visita guardada ✓');lastC=c.id;tab='history';location.hash='#/client/'+c.id}
+  catch(err){try{await rmPhotos(fresh)}catch(x){}
+    if(nc){try{await SB.from('hairhistory_clientes').delete().eq('id',nc.id)}catch(x){}S.clients=S.clients.filter(x=>x.id!==nc.id)}
+    busy(0);btn.disabled=false;btn.textContent='Guardar visita';toast('No se pudo guardar: '+err.message)}
   return false}
-const OP={ht:['Lacio','Ondulado','Rizado (3B)','Chino / muy rizado','Ondulado con frizz']};
-function clientForm(c){const h=c?c.hair||{}:{},p=c?c.pref||{}:{};dAv=c?c.avatar||'':'';window._cc=c?c.id:'';
-  return `<a href="javascript:history.back()" class="mu">‹ Atrás</a><h1>${c?'Editar cliente':'Nuevo cliente'}</h1><form onsubmit="return saveC(event)">
+
+/* ---------- Nuevo / editar cliente ---------- */
+function clientForm(c){const h=c?c.hair||{}:{},p=c?c.pref||{}:{};dAv=c?c.avatar||'':'';window._cc=c?c.id:'';window._fk={key:c?'c:'+c.id:'c:new',kind:'client'};
+  return hd(`<a href="javascript:history.back()" class="mu back">‹ Atrás</a><b class="htitle">${c?'Editar cliente':'Nuevo cliente'}</b><span style="width:56px"></span>`,'hform')+`<div class="fwrap">${banner()}<form id="cf" onsubmit="return saveC(event)" novalidate>
 <div class="card" style="display:flex;gap:14px;align-items:center"><img id="avp" class="av" style="width:72px;height:72px" src="${dAv||'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'}" alt=""><label class="btn o">Agregar foto<input type="file" accept="image/*" hidden onchange="pick('avatar',this)"></label></div>
-<div class="card">${inp('Nombre completo *','name',c&&c.name)+inp('Teléfono / WhatsApp','phone',c&&c.phone,{type:'tel'})+inp('Cumpleaños','bday',c&&c.bday,{type:'date'})}</div>
-<div class="card"><b>Antes de empezar</b>${inp('Alergias / sensibilidades (¿prueba de alergia?)','alg',p.allergies)+inp('Tipo de cabello','ht',h.type,{opts:OP.ht})+inp('Color natural / nivel','nat',h.natural)}</div>
-<div class="card"><b>Sus preferencias</b>${inp('Qué le encanta y qué nunca quiere','ins',p.instructions,{t:1})+inp('Notas privadas','notes',c&&c.notes,{t:1})}</div>
+<div class="card"><div class="fg2">${inp('Nombre completo *','name',c&&c.name,{ac:'off',cap:'words'})+inp('Teléfono / WhatsApp','phone',c&&c.phone,{type:'tel',im:'tel',ac:'off'})+inp('Cumpleaños','bday',c&&c.bday,{type:'date'})}</div></div>
+<div class="card"><b>Antes de empezar</b><div class="fg2" style="margin-top:8px">${multi('Alergias o sensibilidades','alg',p.allergies,OPT.alg)+sel('Tipo de cabello','ht',h.type,OPT.ht)+sel('Color natural','nat',h.natural,OPT.nat)}</div></div>
+<div class="card"><b>Notas</b><div class="fg2" style="margin-top:8px">${ta('Qué le gusta y qué no quiere','ins',p.instructions)+ta('Notas privadas','notes',c&&c.notes)}</div></div>
 <div class="bar"><button class="btn f" type="submit">Guardar cliente</button></div>
-${c&&canDelClient(c)?`<button type="button" class="btn dng f" style="margin-top:12px" onclick="delClient('${c.id}')">Eliminar cliente</button>`:''}</form>`}
-async function saveC(e){e.preventDefault();const f=Object.fromEntries(new FormData(e.target));if(!f.name.trim()){toast('El nombre es obligatorio');return false}
+${c&&canDelClient(c)?`<button type="button" class="btn dng f" style="margin-top:12px" onclick="delClient('${c.id}')">Eliminar cliente</button>`:''}</form></div>`}
+async function saveC(e){e.preventDefault();const f=fdata(e.target);if(!f)return false;
+  if(!f.name){toast('El nombre es obligatorio');return false}if(!phoneOk(f.phone)){toast('Revisa el teléfono: debe tener 10 dígitos');return false}
   const c=S.clients.find(x=>x.id===_cc);
-  const data={name:f.name.trim(),phone:f.phone,bday:f.bday,notes:f.notes,avatar:dAv,hair:{...(c?c.hair:{}),type:f.ht,natural:f.nat},pref:{...(c?c.pref:{}),allergies:f.alg,instructions:f.ins}};
+  const data={name:f.name,phone:f.phone,bday:f.bday,notes:f.notes,avatar:dAv,hair:{...(c?c.hair:{}),type:f.ht,natural:f.nat},pref:{...(c?c.pref:{}),allergies:f.alg,instructions:f.ins}};
   busy(1,'Guardando cliente…');
   try{if(c){const nc={...c,...data};await saveClient(nc,false);Object.assign(c,nc)}
     else{const nc={id:uid(),reg:today(),visits:[],email:'',...data};await saveClient(nc,true);S.clients.push(nc);_cc=nc.id}
-    busy(0);toast('Cliente guardado ✓');tab='profile';location.hash='#/client/'+_cc}
+    clearDraft();busy(0);toast('Cliente guardado ✓');lastC=_cc;tab='profile';location.hash='#/client/'+_cc}
   catch(err){busy(0);toast('No se pudo guardar: '+err.message)}
   return false}
 
 /* ---------- Ajustes, cuenta y equipo ---------- */
 function settings(){const me=S.me,adm=isAdmin();
-  const equipo=adm?`<div class="card"><b>Equipo</b><small style="display:block;margin-bottom:6px">Todas ven los mismos clientes. Cada visita queda a nombre de quien la registra.</small>${S.equipo.map(m=>`<div class="li" style="box-shadow:none;margin:8px 0 0"><div class="av" style="width:40px;height:40px">${esc(ini(m.nombre))}</div><div><b>${esc(m.nombre)}${m.user_id===me.id?' (tú)':''}</b><small>${esc(m.email||'')} · ${m.rol==='admin'?'Administradora':'Estilista'}${m.activo?'':' · Desactivada'}</small></div>${m.user_id===me.id?'':`<button class="btn o" style="min-height:40px;padding:0 14px" onclick="setActivo('${m.user_id}',${!m.activo})">${m.activo?'Desactivar':'Activar'}</button>`}</div>`).join('')}
-<form onsubmit="return addStylist(event)" style="margin-top:16px"><b style="font-size:15px">Agregar estilista</b>${inp('Correo de su cuenta','email','',{type:'email'})}${inp('Nombre (como la verá el equipo)','nombre','')}<button class="btn f" type="submit">Agregar al equipo</button><p class="mu" style="font-size:12.5px;margin:8px 0 0">Primero crea su cuenta en Supabase: Authentication → Users → Add user (correo y contraseña, con “Auto Confirm User”).</p></form></div>
+  const equipo=adm?`<div class="card"><b>Equipo</b><small style="display:block;margin-bottom:6px">Todas ven los mismos clientes. Cada visita queda a nombre de quien la registra.</small>${S.equipo.map(m=>`<div class="li" style="box-shadow:none;margin:8px 0 0"><div class="av" style="width:40px;height:40px">${esc(ini(m.nombre))}</div><div><b>${esc(m.nombre)}${m.user_id===me.id?' (tú)':''}</b><small>${esc(m.email||'')} · ${m.rol==='admin'?'Administradora':'Estilista'}${m.activo?'':' · Desactivada'}</small></div>${m.user_id===me.id?'':`<button class="btn o sm" onclick="setActivo('${m.user_id}',${!m.activo})">${m.activo?'Desactivar':'Activar'}</button>`}</div>`).join('')}
+<form onsubmit="return addStylist(event)" style="margin-top:16px"><b style="font-size:15px">Agregar estilista</b>${inp('Correo de su cuenta','email','',{type:'email',ac:'off'})}${inp('Nombre (como la verá el equipo)','nombre','',{ac:'off',cap:'words'})}<button class="btn f" type="submit">Agregar al equipo</button><p class="mu" style="font-size:12.5px;margin:8px 0 0">Primero crea su cuenta en Supabase: Authentication → Users → Add user (correo y contraseña, con “Auto Confirm User”).</p></form></div>
 <div class="card"><b>Salón</b><form onsubmit="return saveSalon(event)" style="margin-top:8px">${inp('Nombre del salón','nombre',S.salon.nombre)}<button class="btn o f" type="submit">Guardar nombre del salón</button></form></div>`:'';
-  return `<h1>Ajustes</h1>
+  return hd('<h1 style="margin:0">Ajustes</h1>')+`<div class="scols" style="margin-top:8px">
 <div class="card"><b>Mi cuenta</b><div class="row"><span>Correo</span><b>${esc(me.email)}</b></div><div class="row"><span>Rol</span><b>${adm?'Administradora':'Estilista'}</b></div>
-<form onsubmit="return saveMyName(event)" style="margin-top:10px">${inp('Mi nombre (así te verá el equipo)','nombre',me.nombre)}<button class="btn o f" type="submit">Guardar nombre</button></form>
-<form onsubmit="return savePass(event)" style="margin-top:14px">${inp('Nueva contraseña (mínimo 8 caracteres)','pass','',{type:'password'})}<button class="btn o f" type="submit">Cambiar contraseña</button></form></div>
+<form onsubmit="return saveMyName(event)" style="margin-top:10px">${inp('Mi nombre (así te verá el equipo)','nombre',me.nombre,{cap:'words'})}<button class="btn o f" type="submit">Guardar nombre</button></form>
+<form onsubmit="return savePass(event)" style="margin-top:14px">${inp('Nueva contraseña (mínimo 8 caracteres)','pass','',{type:'password',ac:'new-password'})}<button class="btn o f" type="submit">Cambiar contraseña</button></form></div>
 ${equipo}
 <div class="card"><label class="row" style="align-items:center;padding:0"><span>Mostrar precios en las visitas</span><input type="checkbox" style="width:24px;min-height:24px" ${prefs.showPrice?'checked':''} onchange="prefs.showPrice=this.checked;savePrefs()"></label></div>
 <div class="card"><b>Instalar Hair History</b><p class="mu" style="margin:6px 0 10px">Agrégala a tu pantalla de inicio para abrirla como una app, en pantalla completa.</p>
 <p><b>iPhone</b><br>1. Abre este sitio en Safari.<br>2. Toca el ícono de Compartir.<br>3. Elige “Agregar a pantalla de inicio”.<br>4. Confirma.</p><p><b>Android</b><br>1. Abre este sitio en Chrome.<br>2. Abre el menú del navegador.<br>3. Elige “Instalar app” o “Agregar a pantalla de inicio”.</p>
 ${dp?'<button class="btn f" onclick="dp.prompt()">Instalar app</button>':'<small>Tu navegador decide cuándo ofrecer la instalación.</small>'}</div>
-<div class="card"><b>Ayuda</b><p class="mu" style="margin:6px 0 0">Busca a un cliente para ver al instante su último corte, fórmula y tratamiento. Toca <b>Nueva visita</b> después de cada cita y sube las fotos de antes y después: tu historial se arma solo. La app cambia a modo oscuro o claro según la configuración de tu celular.</p></div>
-${adm?`<div class="card"><b>Zona de pruebas</b><p class="mu" style="margin:6px 0 10px;font-size:13px">Solo para la administradora.</p><button class="btn o f" onclick="loadDemo()">Cargar 8 clientes de ejemplo</button><button class="btn dng f" style="margin-top:10px" onclick="wipeAll()">Borrar TODOS los clientes del salón</button></div>`:''}
-<button class="btn o f" onclick="SB.auth.signOut().then(()=>location.reload())">Cerrar sesión</button><p class="mu" style="text-align:center">Hair History v${APP_V} · tus datos se guardan de forma segura en tu cuenta</p>`}
+<div class="card"><b>Ayuda</b><p class="mu" style="margin:6px 0 0">Busca a un cliente para ver al instante su último corte, fórmula y tratamiento. Toca <b>Nueva visita</b> después de cada cita y sube las fotos de antes y después: tu historial se arma solo. Lo que escribes en un formulario se guarda solo como borrador. La app cambia a modo oscuro o claro según la configuración de tu dispositivo.</p></div>
+${adm?`<div class="card"><b>Zona de pruebas</b><p class="mu" style="margin:6px 0 10px;font-size:13px">Solo para la administradora.</p><button class="btn o f" onclick="loadDemo()">Cargar 8 clientes de ejemplo</button><button class="btn dng f" style="margin-top:10px" onclick="wipeAll()">Borrar TODOS los clientes del salón</button></div>`:''}</div>
+<button class="btn o f" style="margin-top:12px" onclick="logout()">Cerrar sesión</button><p class="mu" style="text-align:center">Hair History v${APP_V} · tus datos se guardan de forma segura en tu cuenta</p>`}
 async function saveMyName(e){e.preventDefault();const n=new FormData(e.target).get('nombre').trim();if(!n){toast('Escribe tu nombre');return false}
   const {error}=await SB.rpc('hairhistory_cambiar_mi_nombre',{p_nombre:n});if(error){toast(error.message);return false}
-  S.me.nombre=n;const t=tm(S.me.id);if(t)t.nombre=n;toast('Nombre guardado ✓');go(true);return false}
+  S.me.nombre=n;const t=tm(S.me.id);if(t)t.nombre=n;fillNav();toast('Nombre guardado ✓');go(true);return false}
 async function savePass(e){e.preventDefault();const p=new FormData(e.target).get('pass');if(!p||p.length<8){toast('La contraseña debe tener al menos 8 caracteres');return false}
   const {error}=await SB.auth.updateUser({password:p});if(error){toast(error.message);return false}e.target.reset();toast('Contraseña actualizada ✓');return false}
 async function saveSalon(e){e.preventDefault();const n=new FormData(e.target).get('nombre').trim();if(!n){toast('Escribe el nombre del salón');return false}
   const {data,error}=await SB.from('hairhistory_salones').update({nombre:n}).eq('id',S.salon.id).select('id');if(error||!data||!data.length){toast(error?error.message:'No se pudo guardar');return false}
-  S.salon.nombre=n;toast('Nombre del salón guardado ✓');go(true);return false}
+  S.salon.nombre=n;fillNav();toast('Nombre del salón guardado ✓');go(true);return false}
 async function addStylist(e){e.preventDefault();const f=Object.fromEntries(new FormData(e.target));if(!f.email||!f.nombre.trim()){toast('Escribe el correo y el nombre');return false}
   busy(1,'Agregando…');const {error}=await SB.rpc('hairhistory_agregar_estilista',{p_email:f.email.trim(),p_nombre:f.nombre.trim()});
   if(error){busy(0);toast(error.message);return false}
@@ -285,26 +373,51 @@ async function wipeAll(){const t=prompt('Esto borra TODOS los clientes, visitas 
   catch(e){busy(0);toast('No se pudo borrar: '+e.message)}}
 
 /* ---------- Navegación ---------- */
+const nf=()=>hd('<a href="#/home" class="mu back">‹ Inicio</a>')+`<h1>No encontrado</h1><p class="mu">Esa página ya no existe.</p><a class="btn" href="#/home">Volver al inicio</a>`;
 async function go(keep){if(!window._in)return;const [p,a,b,c]=location.hash.slice(2).split('/'),C=id=>S.clients.find(x=>x.id===id);
+  window._fk=null;clearTimeout(_dt);$('#toast').style.display='none';$('#lb').style.display='none';
+  const desk=isDesk(),isForm=p==='new'||p==='new-client'||(p==='client'&&b==='edit')||(p==='visit'&&c==='edit');
+  if(!['clients','client','visit'].includes(p)){q='';flt='all'}
+  const cc=(p==='client'||p==='visit'||p==='new')?a:'';if(cc&&cc!==lastC){tab='profile';lastC=cc}
+  CUR=(p==='client'||p==='visit')?a:'';
   if(C(a)&&['client','visit','new'].includes(p))await sign(C(a).visits.flatMap(v=>[v.before,v.after,...(v.extra||[])]));
   if(p==='settings'&&isAdmin())try{await loadEquipo()}catch(e){toast(e.message)}
-  let h;
-  if(p==='clients')h=clients();else if(p==='client')h=C(a)?(b==='edit'?clientForm(C(a)):profile(C(a))):nf();else if(p==='new-client')h=clientForm();else if(p==='new')h=visitForm(C(a));
-  else if(p==='visit'){const c0=C(a),v=c0&&c0.visits.find(x=>x.id===b);h=v?(c==='edit'&&canEditVisit(v)?visitForm(c0,v):visit(c0,v)):nf()}else if(p==='settings')h=settings();else h=home();
-  $('#v').innerHTML=h;if(!keep)scrollTo(0,0);const n={clients:'clients','client':'clients','new-client':'clients',visit:'clients',new:'new',settings:'settings'}[p]||'home';document.querySelectorAll('nav a').forEach(x=>x.classList.toggle('on',x.id==='n-'+n))}
+  const m0=$('#mdl'),sc=m0?m0.scrollTop:0;let h;
+  if(p==='clients')h=desk?mdWrap(emptyDetail()):clients();
+  else if(p==='client'){const c0=C(a),d0=c0?(b==='edit'?clientForm(c0):profile(c0)):nf();h=desk?mdWrap(d0):d0}
+  else if(p==='new-client')h=clientForm();
+  else if(p==='new')h=visitForm(C(a));
+  else if(p==='visit'){const c0=C(a),v=c0&&c0.visits.find(x=>x.id===b);h=v?(c==='edit'&&canEditVisit(v)?visitForm(c0,v):(desk?mdWrap(visit(c0,v)):visit(c0,v))):nf()}
+  else if(p==='settings')h=settings();else h=home();
+  document.body.classList.toggle('formmode',isForm);
+  $('#v').innerHTML=h;const m1=$('#mdl');if(m1&&(keep||m0))m1.scrollTop=sc;
+  if(!keep)scrollTo(0,0);
+  const n={clients:'clients','client':'clients','new-client':'clients',visit:'clients',new:'new',settings:'settings'}[p]||'home';document.querySelectorAll('nav a').forEach(x=>x.classList.toggle('on',x.id==='n-'+n));
+  try{if(location.hash.length>2)localStorage.setItem('hh_last',location.hash)}catch(e){}
+  afterForm()}
 addEventListener('hashchange',()=>go());addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e});
+matchMedia('(min-width:1024px)').addEventListener('change',()=>{if(window._in)go(true)});
+$('#v').addEventListener('input',e=>{if(e.target.closest('form'))scheduleDraft()});
+$('#v').addEventListener('change',e=>{if(e.target.closest('form'))scheduleDraft()});
+addEventListener('pagehide',()=>{clearTimeout(_dt);saveDraft()});
+addEventListener('keydown',e=>{if(e.key==='Escape')$('#lb').style.display='none'});
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js?v='+APP_V).catch(()=>{});
-// Al volver a la app, trae lo que registraron las demás estilistas (si no estás escribiendo).
+// Al volver a la app: guarda el borrador y, si no estás escribiendo, trae lo que registraron las demás estilistas.
 document.addEventListener('visibilitychange',async()=>{
-  if(document.visibilityState!=='visible'||!window._in||Date.now()-lastLoad<60000)return;
+  if(document.visibilityState==='hidden'){clearTimeout(_dt);saveDraft();return}
+  if(!window._in||Date.now()-lastLoad<60000)return;
   const h=location.hash,p=h.slice(2).split('/')[0],ae=document.activeElement;
   if(!['','home','clients','client','visit'].includes(p)||/\/edit$/.test(h)||(ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName)))return;
   try{await loadTeam();await loadData();go(true)}catch(e){}});
 
 /* ---------- Inicio de sesión y arranque ---------- */
-const navOn=on=>{document.querySelector('nav').style.display=on?'':'none'};
-function loginView(){navOn(false);$('#v').innerHTML=`<div style="padding-top:56px;text-align:center">${MK('big')}<div class="logo" style="font-size:34px;margin-top:12px">Hair History</div><p class="mu">Inicia sesión en tu salón</p></div><form onsubmit="return signIn(event)" style="margin-top:20px">${inp('Correo','email','',{type:'email'})}${inp('Contraseña','password','',{type:'password'})}<button class="btn f" type="submit">Entrar</button></form>`}
-function stopView(titulo,msg,retry){navOn(false);$('#v').innerHTML=`<div style="padding-top:56px;text-align:center">${MK('big')}<h1 style="margin-top:14px">${titulo}</h1><p class="mu" style="margin:8px 8px 22px">${msg}</p>${retry?'<button class="btn f" onclick="location.reload()">Reintentar</button>':''}<button class="btn o f" style="margin-top:10px" onclick="SB.auth.signOut().then(()=>location.reload())">Cerrar sesión</button></div>`}
+const navOn=on=>document.body.classList.toggle('noav',!on);
+function fillNav(){const b=$('#sbb'),u=$('#sbu');if(!S.me||!b)return;
+  b.innerHTML=MK()+`<div><div class="logo" style="font-size:19px">${esc(S.salon.nombre)}</div><small>Hair History</small></div>`;
+  u.innerHTML=`<div class="av" style="width:38px;height:38px;font-size:14px">${esc(ini(S.me.nombre))}</div><div><b>${esc(S.me.nombre)}</b><small>${S.me.rol==='admin'?'Administradora':'Estilista'}</small></div>`}
+function logout(){IDB.clear().catch(()=>{});try{localStorage.removeItem('hh_last')}catch(e){}SB.auth.signOut().then(()=>location.reload())}
+function loginView(){navOn(false);document.body.classList.remove('formmode');$('#v').innerHTML=`<div class="auth"><div style="padding-top:56px;text-align:center">${MK('big')}<div class="logo" style="font-size:34px;margin-top:12px">Hair History</div><p class="mu">Inicia sesión en tu salón</p></div><form onsubmit="return signIn(event)" style="margin-top:20px">${inp('Correo','email','',{type:'email',ac:'username'})}${inp('Contraseña','password','',{type:'password',ac:'current-password'})}<button class="btn f" type="submit">Entrar</button></form></div>`}
+function stopView(titulo,msg,retry){navOn(false);document.body.classList.remove('formmode');$('#v').innerHTML=`<div class="auth" style="padding-top:56px;text-align:center">${MK('big')}<h1 style="margin-top:14px">${titulo}</h1><p class="mu" style="margin:8px 8px 22px">${msg}</p>${retry?'<button class="btn f" onclick="location.reload()">Reintentar</button>':''}<button class="btn o f" style="margin-top:10px" onclick="logout()">Cerrar sesión</button></div>`}
 async function signIn(e){e.preventDefault();const f=Object.fromEntries(new FormData(e.target));busy(1,'Entrando…');const {error}=await SB.auth.signInWithPassword({email:f.email,password:f.password});if(error){busy(0);toast('Correo o contraseña incorrectos');return false}boot();return false}
 async function boot(){busy(1,'Abriendo tu salón…');
   try{const {data:{session}}=await SB.auth.getSession();if(!session){busy(0);return loginView()}
@@ -312,9 +425,10 @@ async function boot(){busy(1,'Abriendo tu salón…');
     if(!st){busy(0);return stopView('Aún no tienes acceso','Tu cuenta todavía no está dada de alta en ningún salón. Pídele a la administradora que te agregue con este correo: <b>'+esc(session.user.email)+'</b>.')}
     if(!st.activo){busy(0);return stopView('Cuenta desactivada','La administradora desactivó tu acceso. Si crees que es un error, habla con ella.')}
     S.me={id:st.user_id,nombre:st.nombre,rol:st.rol,salonId:st.salon_id,email:session.user.email};
-    const {data:sal,error:e2}=await SB.from('hairhistory_salones').select('id,nombre').eq('id',st.salon_id).maybeSingle();if(e2)throw e2;
-    S.salon=sal||{id:st.salon_id,nombre:'Mi estética'};
-    await loadTeam();await loadData();
-    navOn(true);window._in=true;await go();busy(0)}
+    const [sr]=await Promise.all([SB.from('hairhistory_salones').select('id,nombre').eq('id',st.salon_id).maybeSingle(),loadTeam(),loadData()]);if(sr.error)throw sr.error;
+    S.salon=sr.data||{id:st.salon_id,nombre:'Mi estética'};
+    fillNav();navOn(true);
+    try{const l=localStorage.getItem('hh_last');if((!location.hash||location.hash==='#/')&&l&&l!=='#/home')location.hash=l}catch(e){}
+    window._in=true;await go();busy(0)}
   catch(e){busy(0);stopView('No pudimos abrir la app','Revisa tu conexión a internet e inténtalo de nuevo.<br><small>'+esc(e.message||e)+'</small>',true)}}
 boot();

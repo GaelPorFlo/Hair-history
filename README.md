@@ -8,6 +8,10 @@ Sitio: https://gaelporflo.github.io/Hair-history/
 - Todas las estilistas de un salón ven los mismos clientes; cada cliente y cada visita guarda **quién la registró / atendió**.
 - Fotos de antes y después (Supabase Storage, miniaturas y URLs firmadas), fórmulas, cortes, tratamientos y recordatorio "Por regresar".
 - Borrar clientes (con sus visitas y fotos) y visitas, con reglas por rol.
+- **Nueva visita** permite crear al cliente en el mismo formulario.
+- Formularios con opciones exactas (listas y “Otro” con cuadro de texto).
+- Borradores automáticos: lo que escribes (y las fotos) se guarda solo en el dispositivo y se recupera si la app se cierra.
+- Interfaz de celular (barra inferior) y de laptop (barra lateral, lista + detalle) a partir de 1024 px de ancho.
 
 ## Roles y permisos
 | Acción | Administradora | Estilista |
@@ -54,4 +58,5 @@ Mensaje de commit sugerido: `Hair History v5: cuentas por estilista y borrado de
 Cada cambio: sube `?v=N` de `css/app.css`, `js/app.js` y `vendor/supabase.js` en `index.html`, y el nombre `CACHE` en `sw.js` (`hairhistory-vN`). Si no, el celular sigue mostrando la versión anterior.
 
 ## Historial
+- v6: alta rápida de cliente en Nueva visita, borradores automáticos, opciones exactas con “Otro”, encuadre en celular (campos a 16 px), encabezados y botón de guardar fijos, versión de escritorio.
 - v5: cuentas por estilista, atribución de visitas, borrar clientes, estructura según la guía.
