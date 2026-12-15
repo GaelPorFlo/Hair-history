@@ -13,6 +13,7 @@ Sitio: https://gaelporflo.github.io/Hair-history/
 - Borradores automáticos: lo que escribes (y las fotos) se guarda solo en el dispositivo y se recupera si la app se cierra.
 - **Agenda** con calendario de calor (los días más ocupados se ven más oscuros), filtro por estilista, citas con estados (agendada, atendida, cancelada, no asistió), aviso si se empalma con otra cita y botón “Iniciar visita” desde la cita.
 - **Cobro** en cada visita (monto y forma de pago) y pantalla de **Ventas** por día, semana, mes y año.
+- **Cuenta demo** en la pantalla de inicio: un salón de ejemplo que vive solo en la memoria de la pestaña (`js/demo.js`). No usa Supabase, correos ni contraseñas, y al salir o cerrar la pestaña todo desaparece.
 - Interfaz de celular (barra inferior) y de laptop (barra lateral, lista + detalle) a partir de 1024 px de ancho.
 
 ## Roles y permisos
@@ -34,7 +35,7 @@ Las reglas viven en la base de datos (RLS y triggers), no solo en la pantalla.
 ## Estructura
 ```
 index.html  sw.js  manifest.webmanifest
-css/app.css   js/app.js   vendor/supabase.js   img/
+css/app.css   js/app.js   js/demo.js   vendor/supabase.js   img/
 sql/01_esquema … 07_agenda_y_ventas
 ```
 
@@ -60,12 +61,13 @@ Los SQL son idempotentes. Un cambio nuevo va en un archivo nuevo (`08_…`), nun
 
 ## Publicar
 Sube el contenido de esta carpeta a la raíz del repo (rama `main`; Settings → Pages → Deploy from branch → `main` / root).
-Mensaje de commit sugerido: `Hair History v7: agenda con calendario de calor, cobro por visita y pantalla de ventas`.
+Mensaje de commit sugerido: `Hair History v8: cuenta demo en la pantalla de inicio`.
 
 ## Versiones y caché
 Cada cambio: sube `?v=N` de `css/app.css`, `js/app.js` y `vendor/supabase.js` en `index.html`, y el nombre `CACHE` en `sw.js` (`hairhistory-vN`). Si no, el celular sigue mostrando la versión anterior.
 
 ## Historial
+- v8: pantalla de inicio con “Iniciar sesión” y “Probar cuenta demo” (demo local, sin base de datos real). No requiere SQL nuevo.
 - v7: agenda (calendario por ocupación, citas, estados), cobro en cada visita, pantalla de ventas para administración y “Mis ventas” para cada estilista. Requiere `07_agenda_y_ventas.sql`.
 - v6: alta rápida de cliente en Nueva visita, borradores automáticos, opciones exactas con “Otro”, encuadre en celular (campos a 16 px), encabezados y botón de guardar fijos, versión de escritorio.
 - v5: cuentas por estilista, atribución de visitas, borrar clientes, estructura según la guía.

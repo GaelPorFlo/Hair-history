@@ -202,3 +202,8 @@ body.formmode #app{padding-bottom:24px}
   .sv-k{grid-template-columns:repeat(4,1fr)}
   .bars{height:240px}
 }
+
+/* ===== v8: cuenta demo ===== */
+.card.demo{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--rs);border-color:transparent;margin:10px 0 14px}
+.card.demo b{font-size:14.5px}.card.demo small{margin-top:2px}
+.card.demo .btn{flex:none;white-space:nowrap}

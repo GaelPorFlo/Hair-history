@@ -1,11 +1,14 @@
 /* Hair History · js/app.js · v5
    Conexión a Supabase: URL y clave PÚBLICA (publishable). Los datos los protegen
    las reglas RLS de sql/03_politicas.sql. Nunca pongas aquí la clave secret / service_role. */
-const APP_V='7';
+const APP_V='8';
 const SUPABASE_URL='https://xcvligitjxbwhustcerh.supabase.co';
 const SUPABASE_KEY='sb_publishable_j20njjuw30VPtOLPZBim3w_UojtqR4x';
 const BUCKET='hairhistory-fotos';
-const SB=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+/* Cuenta DEMO: si esta pestaña entró al demo, TODO va a una base de mentira en memoria (js/demo.js), nunca a Supabase. */
+const DEMO=(()=>{try{return sessionStorage.getItem('hh_demo')==='1'&&!!window.HH_DEMO}catch(e){return false}})();
+const LK=DEMO?'hh_last_demo':'hh_last';
+const SB=DEMO?HH_DEMO.client():supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const uid=()=>(window.crypto&&crypto.randomUUID)?crypto.randomUUID():'x'+Date.now().toString(36)+Math.random().toString(36).slice(2,10);
@@ -151,7 +154,7 @@ const hd=(h,c='')=>`<header class="sticky ${c}">${h}</header>`;
 const algTxt=p=>{const a=String((p&&p.allergies)||'').trim();return /^(none|ninguna( conocida)?|—|-)?$/i.test(a)?'':a};
 
 /* ---------- Borradores (IndexedDB): lo que escribes no se pierde si sales de la app ---------- */
-const IDB=(()=>{let p;const open=()=>p||(p=new Promise((res,rej)=>{const r=indexedDB.open('hairhistory',1);r.onupgradeneeded=()=>r.result.createObjectStore('drafts');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
+const IDB=(()=>{let p;const open=()=>p||(p=new Promise((res,rej)=>{const r=indexedDB.open(DEMO?'hairhistory-demo':'hairhistory',1);r.onupgradeneeded=()=>r.result.createObjectStore('drafts');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
   const tx=(m,f)=>open().then(db=>new Promise((res,rej)=>{const t=db.transaction('drafts',m),q2=f(t.objectStore('drafts'));t.oncomplete=()=>res(q2&&q2.result);t.onerror=()=>rej(t.error)}));
   return {get:k=>tx('readonly',s=>s.get(k)),set:(k,v)=>tx('readwrite',s=>s.put(v,k)),del:k=>tx('readwrite',s=>s.delete(k)),clear:()=>tx('readwrite',s=>s.clear())}})();
 const snapForm=f=>{const fd=new FormData(f),o={};for(const k of new Set([...fd.keys()]))o[k]=fd.getAll(k);return o};
@@ -207,13 +210,14 @@ function fdata(form){const fd=new FormData(form),o={};
 const phoneOk=p=>{const n=String(p||'').replace(/\D/g,'');return !p||(n.length>=10&&n.length<=13)};
 
 /* ---------- Inicio ---------- */
+const demoBar=()=>DEMO?`<div class="card demo"><div><b>Estás en la cuenta demo</b><small style="display:block">Salón de ejemplo: lo que hagas aquí no se guarda y desaparece al salir.</small></div><button class="btn sm" onclick="logout()">Salir del demo</button></div>`:'';
 function home(){const A=S.clients,ym=today().slice(0,7),all=A.flatMap(c=>c.visits.map(v=>({c,v}))).sort((a,b)=>b.v.dt.localeCompare(a.v.dt));
   const month=all.filter(z=>z.v.dt.startsWith(ym)),mine=month.filter(z=>z.v.stylistId===S.me.id).length;
   const h=new Date().getHours(),g=h<12?'Buenos días':h<19?'Buenas tardes':'Buenas noches',r=[...A].sort((a,b)=>((last(b)||{dt:b.reg}).dt).localeCompare((last(a)||{dt:a.reg}).dt)).slice(0,5),x=all[0];
   const standalone=matchMedia('(display-mode: standalone)').matches;
   return hd(`<div class="top"><div class="brand">${MK()}<div><div class="logo">${esc(S.salon.nombre)}</div><small>Hair History</small></div></div><a href="#/settings" aria-label="Ajustes"><div class="av" style="width:44px;height:44px">${esc(ini(S.me.nombre))}</div></a></div>`,'hhome')+
 `<h1>${g}, ${esc(S.me.nombre.split(' ')[0])}</h1><p class="mu" style="margin:0 0 16px">Cada detalle, cada visita, cada vez.</p>
-${prefs.tip&&!standalone?`<div class="card tip"><small>Tip: agrega Hair History a tu pantalla de inicio — mira <a href="#/settings" style="text-decoration:underline">cómo</a>.</small><b onclick="prefs.tip=false;savePrefs();go(true)" style="cursor:pointer;padding:6px">✕</b></div>`:''}
+${demoBar()}${prefs.tip&&!standalone&&!DEMO?`<div class="card tip"><small>Tip: agrega Hair History a tu pantalla de inicio — mira <a href="#/settings" style="text-decoration:underline">cómo</a>.</small><b onclick="prefs.tip=false;savePrefs();go(true)" style="cursor:pointer;padding:6px">✕</b></div>`:''}
 <div class="cols"><div><div class="grid"><div class="card stat"><b>${A.length}</b><small>Clientes registrados</small></div><div class="card stat"><b>${A.filter(c=>c.reg.startsWith(ym)).length}</b><small>Nuevos este mes</small></div><div class="card stat"><b>${mine}</b><small>Mis visitas este mes</small><small style="display:block;font-size:11.5px">${month.length} en todo el salón</small></div><div class="card stat"><small>Actividad reciente</small><div style="font-size:13.5px;margin-top:6px"><b style="font-family:inherit;font-size:14px">${x?esc(x.c.name):'—'}</b>${x?esc(x.v.svc)+' · '+fmt(x.v.dt)+'<br><small>Atendió '+esc(vName(x.v))+'</small>':''}</div></div></div>
 <h2>Accesos rápidos</h2><div class="qa"><a href="#/new-client"><span>＋</span>Nuevo cliente</a><a href="#/new"><span>✂</span>Nueva visita</a><a href="#/cita-new"><span><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16"/></svg></span>Agendar cita</a></div></div>
 <div>${todayCitas()}${A.length?'':`<div class="card" style="text-align:center"><b>Aún no hay clientes</b><p class="mu" style="margin:6px 0 12px">Toca “Nuevo cliente” para registrar a la primera.${isAdmin()?' También puedes cargar clientes de ejemplo desde Ajustes.':''}</p></div>`}
@@ -507,7 +511,7 @@ function settings(){const me=S.me,adm=isAdmin();
   const equipo=adm?`<div class="card"><b>Equipo</b><small style="display:block;margin-bottom:6px">Todas ven los mismos clientes. Cada visita queda a nombre de quien la registra.</small>${S.equipo.map(m=>`<div class="li" style="box-shadow:none;margin:8px 0 0"><div class="av" style="width:40px;height:40px">${esc(ini(m.nombre))}</div><div><b>${esc(m.nombre)}${m.user_id===me.id?' (tú)':''}</b><small>${esc(m.email||'')} · ${m.rol==='admin'?'Administradora':'Estilista'}${m.activo?'':' · Desactivada'}</small></div>${m.user_id===me.id?'':`<button class="btn o sm" onclick="setActivo('${m.user_id}',${!m.activo})">${m.activo?'Desactivar':'Activar'}</button>`}</div>`).join('')}
 <form onsubmit="return addStylist(event)" style="margin-top:16px"><b style="font-size:15px">Agregar estilista</b>${inp('Correo de su cuenta','email','',{type:'email',ac:'off'})}${inp('Nombre (como la verá el equipo)','nombre','',{ac:'off',cap:'words'})}<button class="btn f" type="submit">Agregar al equipo</button><p class="mu" style="font-size:12.5px;margin:8px 0 0">Primero crea su cuenta en Supabase: Authentication → Users → Add user (correo y contraseña, con “Auto Confirm User”).</p></form></div>
 <div class="card"><b>Salón</b><form onsubmit="return saveSalon(event)" style="margin-top:8px">${inp('Nombre del salón','nombre',S.salon.nombre)}<button class="btn o f" type="submit">Guardar nombre del salón</button></form></div>`:'';
-  return hd('<h1 style="margin:0">Ajustes</h1>')+`<div class="scols" style="margin-top:8px">
+  return hd('<h1 style="margin:0">Ajustes</h1>')+demoBar()+`<div class="scols" style="margin-top:8px">
 <div class="card"><b>Mi cuenta</b><div class="row"><span>Correo</span><b>${esc(me.email)}</b></div><div class="row"><span>Rol</span><b>${adm?'Administradora':'Estilista'}</b></div>
 <form onsubmit="return saveMyName(event)" style="margin-top:10px">${inp('Mi nombre (así te verá el equipo)','nombre',me.nombre,{cap:'words'})}<button class="btn o f" type="submit">Guardar nombre</button></form>
 <form onsubmit="return savePass(event)" style="margin-top:14px">${inp('Nueva contraseña (mínimo 8 caracteres)','pass','',{type:'password',ac:'new-password'})}<button class="btn o f" type="submit">Cambiar contraseña</button></form></div>
@@ -517,7 +521,7 @@ ${equipo}
 ${dp?'<button class="btn f" onclick="dp.prompt()">Instalar app</button>':'<small>Tu navegador decide cuándo ofrecer la instalación.</small>'}</div>
 <div class="card"><b>Ayuda</b><p class="mu" style="margin:6px 0 0">Busca a un cliente para ver al instante su último corte, fórmula y tratamiento. Toca <b>Nueva visita</b> después de cada cita y sube las fotos de antes y después: tu historial se arma solo. Lo que escribes en un formulario se guarda solo como borrador. La app cambia a modo oscuro o claro según la configuración de tu dispositivo.</p></div>
 ${adm?`<div class="card"><b>Zona de pruebas</b><p class="mu" style="margin:6px 0 10px;font-size:13px">Solo para la administradora.</p><button class="btn o f" onclick="loadDemo()">Cargar 8 clientes de ejemplo</button><button class="btn dng f" style="margin-top:10px" onclick="wipeAll()">Borrar TODOS los clientes del salón</button></div>`:''}</div>
-<button class="btn o f" style="margin-top:12px" onclick="logout()">Cerrar sesión</button><p class="mu" style="text-align:center">Hair History v${APP_V} · tus datos se guardan de forma segura en tu cuenta</p>`}
+<button class="btn o f" style="margin-top:12px" onclick="logout()">${DEMO?'Salir del demo':'Cerrar sesión'}</button><p class="mu" style="text-align:center">Hair History v${APP_V} · ${DEMO?'demo: nada se guarda':'tus datos se guardan de forma segura en tu cuenta'}</p>`}
 async function saveMyName(e){e.preventDefault();const n=new FormData(e.target).get('nombre').trim();if(!n){toast('Escribe tu nombre');return false}
   const {error}=await SB.rpc('hairhistory_cambiar_mi_nombre',{p_nombre:n});if(error){toast(error.message);return false}
   S.me.nombre=n;const t=tm(S.me.id);if(t)t.nombre=n;fillNav();toast('Nombre guardado ✓');go(true);return false}
@@ -541,10 +545,10 @@ function demoRows(){const cl=[],vi=[],vt=[],ids=[];seed2().forEach(c=>{const nid
   offs.forEach((o,i)=>{const n=cnt[o]=cnt[o]||0;cnt[o]++;const es=team[n%team.length],t=new Date();t.setDate(t.getDate()+o);t.setHours(9,0,0,0);t.setMinutes(Math.floor(n/team.length)*90);
     ci.push({id:uid(),cliente_id:ids[i%ids.length],estilista_id:es.user_id,inicio:t.toISOString(),duracion_min:[45,60,90,60][i%4],servicio:svc[i%6],notas:''})});
   return {cl,vi,vt,ci}}
+async function insertDemo(){const {cl,vi,vt,ci}=demoRows();let r=await SB.from('hairhistory_clientes').insert(cl);if(r.error)throw r.error;r=await SB.from('hairhistory_visitas').insert(vi);if(r.error)throw r.error;
+  r=await SB.from('hairhistory_ventas').insert(vt);if(r.error)throw r.error;r=await SB.from('hairhistory_citas').insert(ci);if(r.error)throw r.error}
 async function loadDemo(){if(!confirm('¿Agregar 8 clientes de ejemplo con visitas, cobros y citas? Quedarán registrados a tu nombre.'))return;busy(1,'Cargando ejemplos…');
-  try{const {cl,vi,vt,ci}=demoRows();let r=await SB.from('hairhistory_clientes').insert(cl);if(r.error)throw r.error;r=await SB.from('hairhistory_visitas').insert(vi);if(r.error)throw r.error;
-    r=await SB.from('hairhistory_ventas').insert(vt);if(r.error)throw r.error;r=await SB.from('hairhistory_citas').insert(ci);if(r.error)throw r.error;
-    await loadData();await loadCitas();await loadVentas();busy(0);toast('Ejemplos agregados');go(true)}
+  try{await insertDemo();await loadData();await loadCitas();await loadVentas();busy(0);toast('Ejemplos agregados');go(true)}
   catch(e){busy(0);toast('No se pudo cargar: '+e.message)}}
 async function wipeAll(){const t=prompt('Esto borra TODOS los clientes, visitas, citas, cobros y fotos del salón y no se puede deshacer.\n\nEscribe BORRAR para confirmar:');if((t||'').trim().toUpperCase()!=='BORRAR')return;
   busy(1,'Borrando…');
@@ -574,7 +578,7 @@ async function go(keep){if(!window._in)return;const [path0,qs]=location.hash.sli
   $('#v').innerHTML=h;const m1=$('#mdl');if(m1&&(keep||m0))m1.scrollTop=sc;
   if(!keep)scrollTo(0,0);
   const n={clients:'clients','client':'clients','new-client':'clients',visit:'clients',new:'new',settings:'settings',agenda:'agenda',cita:'agenda','cita-new':'agenda',sales:'sales'}[p]||'home';document.querySelectorAll('nav a').forEach(x=>x.classList.toggle('on',x.id==='n-'+n));
-  try{if(location.hash.length>2)localStorage.setItem('hh_last',location.hash)}catch(e){}
+  try{if(location.hash.length>2)localStorage.setItem(LK,location.hash)}catch(e){}
   afterForm()}
 addEventListener('hashchange',()=>go());addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e});
 matchMedia('(min-width:1024px)').addEventListener('change',()=>{if(window._in)go(true)});
@@ -595,9 +599,14 @@ document.addEventListener('visibilitychange',async()=>{
 const navOn=on=>document.body.classList.toggle('noav',!on);
 function fillNav(){const b=$('#sbb'),u=$('#sbu');if(!S.me||!b)return;
   b.innerHTML=MK()+`<div><div class="logo" style="font-size:19px">${esc(S.salon.nombre)}</div><small>Hair History</small></div>`;
-  u.innerHTML=`<div class="av" style="width:38px;height:38px;font-size:14px">${esc(ini(S.me.nombre))}</div><div><b>${esc(S.me.nombre)}</b><small>${S.me.rol==='admin'?'Administradora':'Estilista'}</small></div>`}
-function logout(){IDB.clear().catch(()=>{});try{localStorage.removeItem('hh_last')}catch(e){}SB.auth.signOut().then(()=>location.reload())}
-function loginView(){navOn(false);document.body.classList.remove('formmode');$('#v').innerHTML=`<div class="auth"><div style="padding-top:56px;text-align:center">${MK('big')}<div class="logo" style="font-size:34px;margin-top:12px">Hair History</div><p class="mu">Inicia sesión en tu salón</p></div><form onsubmit="return signIn(event)" style="margin-top:20px">${inp('Correo','email','',{type:'email',ac:'username'})}${inp('Contraseña','password','',{type:'password',ac:'current-password'})}<button class="btn f" type="submit">Entrar</button></form></div>`}
+  u.innerHTML=`<div class="av" style="width:38px;height:38px;font-size:14px">${esc(ini(S.me.nombre))}</div><div><b>${esc(S.me.nombre)}</b><small>${DEMO?'Cuenta demo':S.me.rol==='admin'?'Administradora':'Estilista'}</small></div>`}
+function logout(){IDB.clear().catch(()=>{});try{localStorage.removeItem(LK)}catch(e){}try{sessionStorage.removeItem('hh_demo')}catch(e){}SB.auth.signOut().then(()=>{if(DEMO)location.hash='';location.reload()})}
+function enterDemo(){try{sessionStorage.setItem('hh_demo','1');localStorage.removeItem('hh_last_demo')}catch(e){toast('Tu navegador bloquea el demo. Sal del modo privado e inténtalo otra vez.');return}IDB.clear().catch(()=>{});location.hash='';location.reload()}
+function loginView(form){navOn(false);document.body.classList.remove('formmode');
+  const head=`<div style="padding-top:56px;text-align:center">${MK('big')}<div class="logo" style="font-size:34px;margin-top:12px">Hair History</div><p class="mu">${form?'Inicia sesión en tu salón':'Expedientes digitales para tu estética'}</p></div>`;
+  $('#v').innerHTML=form
+   ?`<div class="auth">${head}<form onsubmit="return signIn(event)" style="margin-top:20px">${inp('Correo','email','',{type:'email',ac:'username'})}${inp('Contraseña','password','',{type:'password',ac:'current-password'})}<button class="btn f" type="submit">Entrar</button></form><button class="btn o f" style="margin-top:10px" onclick="loginView()">← Volver</button></div>`
+   :`<div class="auth">${head}<div style="margin-top:26px"><button class="btn f" id="b-login" onclick="loginView(true)">Iniciar sesión</button><button class="btn o f" id="b-demo" style="margin-top:12px" onclick="enterDemo()">Probar cuenta demo</button><p class="mu" style="text-align:center;font-size:13px;margin:16px 8px 0">La cuenta demo trae un salón de ejemplo con clientes, agenda y ventas. Lo que hagas ahí no se guarda y no toca datos reales.</p></div></div>`}
 function stopView(titulo,msg,retry){navOn(false);document.body.classList.remove('formmode');$('#v').innerHTML=`<div class="auth" style="padding-top:56px;text-align:center">${MK('big')}<h1 style="margin-top:14px">${titulo}</h1><p class="mu" style="margin:8px 8px 22px">${msg}</p>${retry?'<button class="btn f" onclick="location.reload()">Reintentar</button>':''}<button class="btn o f" style="margin-top:10px" onclick="logout()">Cerrar sesión</button></div>`}
 async function signIn(e){e.preventDefault();const f=Object.fromEntries(new FormData(e.target));busy(1,'Entrando…');const {error}=await SB.auth.signInWithPassword({email:f.email,password:f.password});if(error){busy(0);toast('Correo o contraseña incorrectos');return false}boot();return false}
 async function boot(){busy(1,'Abriendo tu salón…');
@@ -608,8 +617,9 @@ async function boot(){busy(1,'Abriendo tu salón…');
     S.me={id:st.user_id,nombre:st.nombre,rol:st.rol,salonId:st.salon_id,email:session.user.email};
     const [sr]=await Promise.all([SB.from('hairhistory_salones').select('id,nombre').eq('id',st.salon_id).maybeSingle(),loadTeam(),loadData(),loadCitas(),loadVentas()]);if(sr.error)throw sr.error;AG.f=st.rol==='admin'?'all':'me';
     S.salon=sr.data||{id:st.salon_id,nombre:'Mi estética'};
+    if(DEMO&&!window._seeded&&!S.clients.length){window._seeded=true;await insertDemo();await Promise.all([loadData(),loadCitas(),loadVentas()])}
     fillNav();navOn(true);
-    try{const l=localStorage.getItem('hh_last');if((!location.hash||location.hash==='#/')&&l&&l!=='#/home')location.hash=l}catch(e){}
+    try{const l=localStorage.getItem(LK);if((!location.hash||location.hash==='#/')&&l&&l!=='#/home')location.hash=l}catch(e){}
     window._in=true;await go();busy(0)}
   catch(e){busy(0);stopView('No pudimos abrir la app','Revisa tu conexión a internet e inténtalo de nuevo.<br><small>'+esc(e.message||e)+'</small>',true)}}
 boot();

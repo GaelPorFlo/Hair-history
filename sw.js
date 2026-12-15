@@ -1,6 +1,6 @@
-/* Hair History · service worker. Sube el número de CACHE en cada cambio (hairhistory-v7…) */
-const CACHE='hairhistory-v7';
-const ASSETS=['./','index.html','css/app.css?v=7','js/app.js?v=7','vendor/supabase.js?v=7','manifest.webmanifest','img/icon-180.png','img/icon-192.png','img/icon-512.png','img/icon-512-maskable.png'];
+/* Hair History · service worker. Sube el número de CACHE en cada cambio (hairhistory-v8…) */
+const CACHE='hairhistory-v8';
+const ASSETS=['./','index.html','css/app.css?v=8','js/app.js?v=8','js/demo.js?v=8','vendor/supabase.js?v=8','manifest.webmanifest','img/icon-180.png','img/icon-192.png','img/icon-512.png','img/icon-512-maskable.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==CACHE).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{
