@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="es-MX"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hair History</title>
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#FAF9F6"><meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141112">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hair History">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{color-scheme:light dark;--bg:#FAF9F6;--w:#fff;--tx:#241f20;--mu:#8a8280;--ro:#B97A80;--on:#fff;--rs:#F6ECEA;--be:#EEE6DE;--gr:#5f9477;--bd:#ECE5DE;--dg:#c0504d;--sh:0 1px 2px rgba(60,40,30,.05),0 10px 28px rgba(60,40,30,.07)}
+@media(prefers-color-scheme:dark){:root{--bg:#141112;--w:#1e1a1b;--tx:#f4eeea;--mu:#a1989a;--ro:#D69AA0;--on:#2a1517;--rs:#2c2224;--be:#2a2526;--bd:#342e2f;--gr:#7fbf9a;--dg:#e07a76;--sh:0 1px 2px rgba(0,0,0,.3),0 10px 28px rgba(0,0,0,.4)}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--be);font:15px/1.45 -apple-system,"Segoe UI",Roboto,system-ui,sans-serif;color:var(--tx)}
+#app{max-width:560px;margin:0 auto;min-height:100vh;background:var(--bg);padding:calc(env(safe-area-inset-top) + 16px) 18px calc(120px + env(safe-area-inset-bottom))}
+h1,h2,.logo,.serif{font-family:"Cormorant Garamond","Playfair Display",Georgia,serif;font-weight:600;letter-spacing:.2px}
+h1{font-size:32px;margin:16px 0 4px;line-height:1.1}h2{font-size:22px;margin:26px 0 10px}
+a{color:inherit;text-decoration:none}small,.mu{color:var(--mu)}
+.top{display:flex;justify-content:space-between;align-items:center}.brand{display:flex;gap:12px;align-items:center}.logo{font-size:22px;line-height:1.1}
+.mk{display:inline-block;width:44px;height:44px;border-radius:13px;object-fit:cover;flex:none}.mk svg{width:100%;height:100%;display:block}.mk.big{width:88px;height:88px;border-radius:26px}
+.card{background:var(--w);border-radius:22px;padding:16px;border:1px solid var(--bd);box-shadow:var(--sh);margin-bottom:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}.grid .card{margin:0}
+.stat b{display:block;font:600 32px Georgia,serif}.stat small{font-size:12.5px}
+.av{border-radius:50%;object-fit:cover;background:var(--rs);display:inline-flex;align-items:center;justify-content:center;font-weight:600;color:var(--ro);flex:none;box-shadow:0 0 0 2px var(--w),0 0 0 3px var(--bd)}
+.btn{display:inline-flex;align-items:center;justify-content:center;line-height:1.2;text-align:center;gap:6px;min-height:50px;padding:0 20px;border-radius:16px;border:0;background:var(--ro);color:var(--on);font-weight:600;font-size:15px;cursor:pointer}
+.btn.o{background:var(--w);color:var(--tx);border:1px solid var(--bd)}.btn.dng{background:transparent;color:var(--dg);border:1px solid var(--dg)}.btn.f{width:100%;display:flex;margin:0}.btn:disabled{opacity:.6}
+.qa{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.qa a{background:var(--w);border:1px solid var(--bd);border-radius:18px;padding:15px 6px;text-align:center;font-size:12.5px;font-weight:600;box-shadow:var(--sh)}.qa span{display:block;font-size:22px;color:var(--ro)}
+.li{display:flex;gap:12px;align-items:center;padding:12px;background:var(--w);border:1px solid var(--bd);border-radius:18px;margin-bottom:10px;box-shadow:var(--sh)}.li div{min-width:0;flex:1}.li b,.li small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+input,select,textarea{width:100%;min-height:50px;border:1px solid var(--bd);border-radius:14px;padding:12px;font:inherit;background:var(--bg);color:var(--tx)}
+textarea{min-height:76px}.f{display:block;margin-bottom:12px}.f span{display:block;font-size:12.5px;color:var(--mu);margin-bottom:4px}
+.chips{display:flex;gap:8px;overflow-x:auto;margin:10px 0}.chip{padding:8px 15px;border-radius:99px;background:var(--w);border:1px solid var(--bd);white-space:nowrap;font-size:13.5px;cursor:pointer}.chip.on{background:var(--ro);border-color:var(--ro);color:var(--on)}
+.tag{display:inline-block;background:var(--rs);border-radius:99px;padding:4px 10px;font-size:12.5px;margin:2px 4px 2px 0}
+.row{display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px solid var(--bd)}.row:last-child{border:0}.row span{color:var(--mu);flex:none}.row b{font-weight:500;text-align:right}
+.card>b:first-child{font:600 19px Georgia,serif;display:block;margin-bottom:2px}.warn{background:var(--rs)}
+.hero{display:flex;gap:16px;align-items:center;background:var(--w);border:1px solid var(--bd);border-radius:26px;padding:14px;margin-bottom:12px;box-shadow:var(--sh)}.hero .hp{width:96px;height:124px;flex:none;border-radius:18px;overflow:hidden;background:var(--be)}.hero img{width:100%;height:100%;object-fit:cover}.hero .serif{display:block;font-size:28px;line-height:1.1}
+.tabs{display:flex;background:var(--be);border-radius:16px;padding:4px;margin:14px 0}.tabs a{flex:1;text-align:center;padding:11px 0;border-radius:12px;font-weight:600;font-size:14px;color:var(--mu)}.tabs a.on{background:var(--w);color:var(--tx);box-shadow:var(--sh)}
+.tl{border-left:2px solid var(--be);margin-left:8px;padding-left:16px}.tl a{display:block;position:relative}.tl a:before{content:"";position:absolute;left:-23px;top:22px;width:12px;height:12px;border-radius:50%;background:var(--ro);border:3px solid var(--bg)}
+.ph{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.ph figure{margin:0}.ph img,.cmp img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:14px;display:block;cursor:zoom-in}.ph figcaption,.cmp figcaption{font-size:11.5px;color:var(--mu);margin-top:3px}
+.cmp{display:grid;gap:12px;margin-bottom:12px}.cmp figcaption{font-size:13px}
+@media(min-width:700px){#app{max-width:720px}.cmp{grid-template-columns:1fr 1fr}}
+nav{position:fixed;bottom:calc(10px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(calc(100% - 24px),520px);display:flex;align-items:flex-end;background:color-mix(in srgb,var(--w) 90%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid var(--bd);border-radius:28px;box-shadow:var(--sh);padding:8px 6px;z-index:5}
+nav a{flex:1;text-align:center;font-size:11px;color:var(--mu);padding:4px 0}nav a i{display:block}nav a svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block;margin:0 auto 2px}nav a.on{color:var(--ro);font-weight:600}
+nav a.add i{width:56px;height:56px;margin:-26px auto 2px;border-radius:50%;background:var(--ro);display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(185,122,128,.45)}nav a.add svg{stroke:var(--on);margin:0;width:26px;height:26px}
+.sec{background:var(--w);border:1px solid var(--bd);border-radius:20px;margin-bottom:10px}.sec summary{padding:16px;font-weight:600;cursor:pointer;list-style:none;display:flex;gap:12px;align-items:center}.sec summary i{width:26px;height:26px;border-radius:50%;background:var(--rs);display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-size:13px;color:var(--ro)}.sec .body{padding:0 16px 6px}
+.bar{position:sticky;bottom:calc(92px + env(safe-area-inset-bottom));padding-top:8px}
+.up{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px}.up img{width:92px;height:120px;object-fit:cover;border-radius:14px}.up label{width:92px;height:120px;border:2px dashed var(--bd);border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--ro);font-size:12px;text-align:center;cursor:pointer}
+#lb{position:fixed;inset:0;background:rgba(15,10,8,.94);z-index:20;display:none;flex-direction:column;align-items:center;justify-content:center;color:#fff;padding:20px}#lb img{max-width:100%;max-height:80vh;border-radius:14px}
+#toast{position:fixed;top:calc(env(safe-area-inset-top) + 14px);left:50%;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:12px 20px;border-radius:99px;z-index:60;display:none;font-size:14px;max-width:92%}
+#ld{position:fixed;inset:0;background:var(--bg);z-index:50;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center}#ld.on{display:flex}.spin{width:34px;height:34px;border-radius:50%;border:3px solid var(--be);border-top-color:var(--ro);animation:sp .8s linear infinite;margin:24px 0 10px}@keyframes sp{to{transform:rotate(360deg)}}
+.tip{background:var(--rs);display:flex;gap:10px;justify-content:space-between;align-items:center;box-shadow:none}
+</style></head><body>
+<div id="app"><main id="v"></main></div>
+<nav><a href="#/home" id="n-home"><i><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></i>Inicio</a><a href="#/clients" id="n-clients"><i><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2 .6 3.5 2.3 3.5 5.5"/></svg></i>Clientes</a><a href="#/new" id="n-new" class="add"><i><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></i>Nueva visita</a><a href="#/settings" id="n-settings"><i><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></i>Ajustes</a></nav>
+<div id="lb" onclick="this.style.display='none'"><img id="lbi"><p id="lbc"></p></div><div id="toast"></div><div id="ld" class="on"></div>
+<script src="supabase.js"></script>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const MK=(c='')=>`<span class="mk ${c}"><svg viewBox="0 0 64 64"><rect width="64" height="64" rx="18" style="fill:var(--ro)"/><path d="M21 15v34M43 15v34" style="stroke:var(--on)" stroke-width="5.5" stroke-linecap="round"/><path d="M21 33c7-9 15 9 22 0" style="stroke:var(--on)" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="49" cy="14" r="3" style="fill:var(--on)" opacity=".8"/></svg></span>`;
+$('#ld').innerHTML=MK('big')+'<div class="logo" style="margin-top:14px;font-size:26px">Hair History</div><div class="spin"></div><small>Cargando…</small>';
+const busy=(on,m)=>{const l=$('#ld');if(m)l.querySelector('small').textContent=m;l.classList.toggle('on',!!on)};
+const ago=dt=>{const n=Math.round((new Date(today()+'T12:00')-new Date(dt+'T12:00'))/864e5);return n<1?'Hoy':n<14?'Hace '+n+' días':n<70?'Hace '+Math.round(n/7)+' semanas':'Hace '+Math.round(n/30)+' meses'};
+const dueDate=c=>{const l=last(c);if(!l||!l.ret)return '';const t=new Date(l.dt+'T12:00');t.setDate(t.getDate()+l.ret*7);return t.toISOString().slice(0,10)};
+const dueTxt=c=>{const x=dueDate(c);return x?`<small style="display:block;margin-top:6px;color:${x<today()?'var(--dg)':'var(--gr)'}">${x<today()?'Atrasado desde ':'Volver cerca del '}${fmt(x)}</small>`:''};
+const dueList=()=>{const L=S.clients.map(c=>[c,dueDate(c)]).filter(x=>x[1]&&x[1]<=d(-14)).sort((a,b)=>a[1].localeCompare(b[1])).slice(0,4);return L.length?'<h2>Por regresar</h2>'+L.map(([c,x])=>`<a class="li" href="#/client/${c.id}">${av(c)}<div><b>${esc(c.name)}</b><small>${x<today()?'Atrasado desde ':'Toca el '}${fmt(x)}</small></div><span class="mu">›</span></a>`).join(''):''};
+const phs=v=>[v.before,v.after,...(v.extra||[])].filter(x=>x&&x.startsWith('sb:'));
+async function rmPhotos(l){const p=[...new Set(l)].flatMap(x=>[x.slice(3)+'.jpg',x.slice(3)+'_t.jpg']);if(p.length){const {error}=await SB.storage.from('photos').remove(p);if(error)throw error}}
+async function delClient(id){const c=S.clients.find(x=>x.id===id),n=c.visits.flatMap(phs).length;if(!confirm(`¿Eliminar a ${c.name}? Se borrarán para siempre ${c.visits.length} visita(s) y ${n} foto(s). No se puede deshacer.`))return;
+busy(1,'Eliminando cliente…');try{await rmPhotos(c.visits.flatMap(phs));const {error}=await SB.from('clients').delete().eq('id',id);if(error)throw error;S.clients=S.clients.filter(x=>x.id!==id);delete synced[id];busy(0);toast('Cliente eliminado');location.hash='#/clients'}catch(e){busy(0);toast('No se pudo eliminar: '+e.message)}}
+async function delVisit(cid,vid){const c=S.clients.find(x=>x.id===cid),v=c.visits.find(x=>x.id===vid);if(!confirm('¿Eliminar esta visita y sus fotos? No se puede deshacer.'))return;
+busy(1,'Eliminando visita…');try{await rmPhotos(phs(v));c.visits=c.visits.filter(x=>x.id!==vid);await sync();busy(0);toast('Visita eliminada');tab='history';location.hash='#/client/'+cid}catch(e){busy(0);toast('No se pudo eliminar: '+e.message)}}
+function seed2(){const L=seed();L.forEach((c,i)=>{vs(c)[0].ret=[8,2,4,4,6,6,12,8][i]});return L}
+const KEY='hair_history_v1',d=n=>{const t=new Date();t.setDate(t.getDate()-n);return t.toISOString().slice(0,10)},today=()=>d(0);
+const fmt=s=>s?new Date(s+'T12:00').toLocaleDateString('es-MX',{month:'short',day:'numeric',year:'numeric'}):'—';
+const skins=['#f1d5bd','#e8c3a3','#d9a982','#c58f69'];
+function ph(st,col,i=0){const sk=skins[i%4],bg=['#efe4da','#e9e0d8','#f3e9e4','#e4dad2'][i%4];
+const back={long:'M56 104Q52 36 100 34Q148 36 144 104L156 218H44Z',wavy:'M54 104Q50 36 100 34Q150 36 146 104Q160 150 148 170Q158 196 150 218H50Q42 196 52 170Q40 150 54 104Z',bob:'M54 108Q50 36 100 34Q150 36 146 108L150 158Q100 172 50 158Z',pixie:'M62 96Q60 40 100 38Q140 40 138 96Q130 70 100 68Q70 70 62 96Z',curly:'M48 100Q40 30 100 28Q160 30 152 100Q168 140 150 160Q140 130 100 128Q60 130 50 160Q32 140 48 100Z'}[st]||'';
+const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 240"><rect width="200" height="240" fill="${bg}"/><ellipse cx="100" cy="252" rx="72" ry="54" fill="#fff" opacity=".85"/><rect x="88" y="140" width="24" height="40" fill="${sk}"/><path d="${back}" fill="${col}"/><ellipse cx="100" cy="108" rx="36" ry="46" fill="${sk}"/><path d="M64 96Q76 58 100 60Q126 58 136 96Q118 76 100 76Q80 76 64 96Z" fill="${col}"/><circle cx="87" cy="108" r="2.5" fill="#3a2a25"/><circle cx="113" cy="108" r="2.5" fill="#3a2a25"/><path d="M92 128Q100 134 108 128" stroke="#b5675f" stroke-width="3" fill="none" stroke-linecap="round"/></svg>`;
+return 'data:image/svg+xml,'+encodeURIComponent(svg)}
+const ST='Ana Torres',uid=()=>Math.random().toString(36).slice(2,9);
+const V=(n,svc,o,a,b,i)=>({id:uid(),dt:d(n),svc,stylist:ST,...o,before:ph(a[0],a[1],i),after:ph(b[0],b[1],i),extra:[]});
+const H=(type,natural,current,length,texture,condition,scalp,considerations)=>({type,natural,current,length,texture,condition,scalp,considerations});
+const P=(styles,colors,likes,dislikes,allergies,instructions)=>({styles,colors,likes,dislikes,allergies,instructions});
+function seed(){const mk=(id,name,phone,reg,i,st,col,hair,pref,notes,visits)=>({id,name,phone,email:'',bday:'',reg:d(reg),notes,hair,pref,avatar:ph(st,col,i),visits});
+return[
+mk('c1','Mariana López','+52 442 123 4567',400,0,'wavy','#9b6a45',H('Ondulado','Castaño oscuro','Castaño oscuro con balayage caramelo','Medio','Fino, densidad media','Algo reseco','Sensible','Evitar plancha arriba de 180°C'),P('Capas largas suaves que enmarquen el rostro','Tonos naturales y cálidos','Olaplex No.3, aceite Kérastase','Sulfatos, perfumes fuertes','Cuero cabelludo sensible: prueba de alergia antes de teñir','Nada de capas cortas. Dejar el largo debajo del hombro.'),'Trae fotos de referencia. Le gusta un ambiente tranquilo.',[
+V(150,'Corte + hidratación',{cut:'Capas largas',len:'Medio',cutNote:'Las capas empiezan a la barbilla, nada más corto',treat:'Hidratación profunda',tBrand:'Kérastase',tProd:'Nutritive Masque Intense',prods:'Shampoo Bain Satin, aceite Elixir Ultime',next:'Platicar de añadir calidez'},['wavy','#3b2a22'],['wavy','#3b2a22'],0),
+V(75,'Balayage',{color:'Balayage',brand:'Wella',formula:'Blondor 7% + Illumina 6/35',dev:'20 vol',proc:'35 min',treat:'Reparación de enlaces',tProd:'Olaplex No.1 + No.2',next:'Refrescar con matiz en 8 semanas'},['wavy','#3b2a22'],['wavy','#8a5a3c'],0),
+V(9,'Matiz + despuntado',{cut:'Despuntado',len:'Medio',color:'Matiz / gloss',brand:'Redken',formula:'Shades EQ 07NB + 07GB 1:1',dev:'Sin oxidante',proc:'20 min',next:'Retoque de balayage en 10 semanas'},['wavy','#8a5a3c'],['wavy','#9b6a45'],0)]),
+mk('c2','Sofía Ramírez','+52 442 555 0142',300,1,'bob','#b4562e',H('Lacio','Negro','Cobrizo','Corto','Grueso','Sano','Normal','Decolorar antes para lograr el cobrizo'),P('Bob recto a la barbilla','Cobrizo, caoba','Redken Acidic Bonding','Ceras pesadas','Ninguna','Línea siempre recta, sin capas.'),'Trabaja cerca, prefiere citas temprano.',[
+V(120,'Corte + tinte',{cut:'Bob recto',len:'Corto',color:'Color completo',brand:'Schwarzkopf',formula:'Igora 7-77 + 8-77',dev:'30 vol',proc:'40 min'},['straight','#1d1714'],['bob','#b4562e'],1),
+V(60,'Retoque de raíz',{color:'Raíz',brand:'Schwarzkopf',formula:'Igora 7-77',dev:'20 vol',proc:'35 min'},['bob','#b4562e'],['bob','#b4562e'],1),
+V(14,'Corte + matiz',{cut:'Bob recto refrescado',len:'Corto',color:'Matiz / gloss',brand:'Redken',formula:'Shades EQ 07CC',dev:'Sin oxidante',proc:'15 min',next:'¿Probar cobrizo rojizo para otoño?'},['bob','#a4502c'],['bob','#b4562e'],1)]),
+mk('c3','Camila Herrera','+52 442 889 3321',220,2,'curly','#4a3027',H('Rizado (3B)','Castaño oscuro','Castaño oscuro','Medio','Denso, rizo cerrado','Reseco','Descamación leve','Cortar en seco, rizo por rizo'),P('Rizos definidos, forma redondeada','Natural','Gel Cantu, Ouidad','Silicones, cepillos','Ninguna','No cepillar después de peinar. Difusor con calor bajo.'),'',[
+V(100,'Corte para rizos',{cut:'Forma redondeada',len:'Medio',cutNote:'Corte en seco',treat:'Mascarilla de proteína',tBrand:'Ouidad',tProd:'Advanced Climate Control'},['curly','#4a3027'],['curly','#4a3027'],2),
+V(21,'Tratamiento profundo',{treat:'Hidratación',tBrand:'Redken',tProd:'Extreme Mask',prods:'Mascarilla semanal en casa',next:'Revisar resequedad'},['curly','#4a3027'],['curly','#4a3027'],2)]),
+mk('c4','Valeria Soto','+52 442 301 7788',180,3,'long','#e4cfa3',H('Lacio','Castaño claro','Rubio frío','Largo','Fino, poca densidad','Frágil','Normal','Reparar enlaces en cada visita'),P('Largo, un solo largo, suave','Rubios fríos, cenizas','Olaplex, shampoo violeta','Tonos amarillos','Ninguna','Matizar cada 6 semanas.'),'Tiene una boda en marzo.',[
+V(110,'Luces completas',{color:'Luces / mechas',brand:'Wella',formula:'Blondor + Color Charm T14 1:2',dev:'20 vol',proc:'45 min',treat:'Reparación de enlaces',tProd:'Olaplex No.1'},['long','#7a5c43'],['long','#e4cfa3'],3),
+V(30,'Matiz + despuntado',{cut:'Despuntado 2 cm',len:'Largo',color:'Matiz / gloss',brand:'Wella',formula:'T18 + T14 1:1',dev:'Sin oxidante',proc:'20 min',next:'Planear el color para la boda'},['long','#d8c196'],['long','#e4cfa3'],3)]),
+mk('c5','Daniela Cruz','+52 442 410 9090',80,0,'long','#7b4b33',H('Ondulado','Castaño','Castaño con luces naturales','Largo','Medio','Sano','Normal',''),P('Capas largas, fleco cortina','Castaño, miel','Moroccanoil','—','Látex','Retocar el fleco en cada visita.'),'',[
+V(70,'Corte + luces',{cut:'Capas largas',len:'Largo',cutNote:'Fleco cortina',color:'Luces / mechas',brand:'Redken',formula:'Flash Lift + 9GB',dev:'20 vol',proc:'30 min'},['long','#5a3a2a'],['long','#7b4b33'],0),
+V(2,'Fleco + secado',{cut:'Retoque de fleco',len:'Largo',prods:'Spray de brillo'},['long','#7b4b33'],['long','#7b4b33'],0)]),
+mk('c6','Renata Aguilar','+52 442 677 2210',45,1,'pixie','#2b2220',H('Lacio','Negro','Negro','Corto','Fino','Sano','Grasoso','Corte práctico'),P('Pixie con textura arriba','Negro natural','Pasta texturizante Davines','—','Ninguna','Máquina del 2 a los lados.'),'',[
+V(40,'Corte pixie',{cut:'Pixie texturizado',len:'Corto',cutNote:'Máquina del 2 a los lados, tijera arriba'},['bob','#2b2220'],['pixie','#2b2220'],1),
+V(5,'Mantenimiento pixie',{cut:'Pixie refrescado',len:'Corto'},['pixie','#2b2220'],['pixie','#2b2220'],1)]),
+mk('c7','Lucía Navarro','+52 442 118 6603',20,2,'long','#6b4a38',H('Ondulado con frizz','Castaño','Castaño','Largo','Grueso, con frizz','Con frizz','Normal','La keratina dura unos 4 meses'),P('Liso y suave','Castaño natural','Brazilian Blowout','—','Sensible al formol','Ventilar el área. Solo alaciados sin formol.'),'',[
+V(18,'Alaciado de keratina',{treat:'Keratina',tBrand:'Cadiveu',tProd:'Brasil Cacau',prods:'Shampoo sin sal, mascarilla',next:'No lavar durante 72 horas'},['wavy','#6b4a38'],['long','#6b4a38'],2)]),
+mk('c8','Paola Mendoza','+52 442 902 4471',8,3,'bob','#8d8a88',H('Lacio','Castaño oscuro','Canas mezcladas con castaño','Medio','Medio','Sano','Normal','Mezclar las canas, no cubrir del todo'),P('Bob suave a la barbilla','Natural, plateado','Davines Alchemic Silver','Amoniaco fuerte','Ninguna','Dejar el plateado natural; no cubrir al 100%.'),'',[
+V(7,'Cobertura de canas + corte',{cut:'Bob suave',len:'A la barbilla',color:'Cobertura de canas',brand:'Schwarzkopf',formula:'Igora Vibrance 5-0 + 6-1',dev:'Demi 1.9%',proc:'25 min'},['bob','#4a3b33'],['bob','#8d8a88'],3)])]}
+let S,tab='profile',q='',sortBy='az',flt='all',dp=null,draft={},dAv='';
+const load=()=>{try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.clients)return s}catch(e){}return null};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({...S,clients:[]}))}catch(e){}sync();return true};
+S=load()||{salon:'Estética Rosé',stylist:ST,avatar:'',showPrice:true,tip:true,clients:[]};
+function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(t._t);t._t=setTimeout(()=>t.style.display='none',2400)}
+function zoom(s,c){$('#lbi').src=s;$('#lbc').textContent=c||'';$('#lb').style.display='flex'}
+const vs=c=>[...c.visits].sort((a,b)=>b.dt.localeCompare(a.dt)),last=c=>vs(c)[0],lastOf=(c,k)=>vs(c).find(v=>v[k]);
+const ini=n=>n.split(' ').map(x=>x[0]).slice(0,2).join('');
+const av=(c,s=48)=>c.avatar?`<img class="av" style="width:${s}px;height:${s}px" src="${c.avatar}" alt="">`:`<div class="av" style="width:${s}px;height:${s}px">${esc(ini(c.name))}</div>`;
+const rows=o=>Object.entries(o).filter(([k,v])=>v).map(([k,v])=>`<div class="row"><span>${k}</span><b>${esc(v)}</b></div>`).join('');
+const tags=s=>String(s||'').split(/[,;]/).map(x=>x.trim()).filter(Boolean).map(x=>`<span class="tag">${esc(x)}</span>`).join('');
+const cli=c=>{const l=last(c);return `<a class="li" href="#/client/${c.id}">${av(c)}<div><b>${esc(c.name)}</b><small>${l?ago(l.dt)+' · '+esc(l.svc):'Sin visitas'}</small></div><span class="mu">›</span></a>`};
+const nf=()=>`<h1>No encontrado</h1><a class="btn" href="#/home">Volver al inicio</a>`;
+function home(){const A=S.clients,ym=today().slice(0,7),all=A.flatMap(c=>c.visits.map(v=>({c,v}))).sort((a,b)=>b.v.dt.localeCompare(a.v.dt));
+const h=new Date().getHours(),g=h<12?'Buenos días':h<19?'Buenas tardes':'Buenas noches',r=[...A].sort((a,b)=>((last(b)||{dt:b.reg}).dt).localeCompare((last(a)||{dt:a.reg}).dt)).slice(0,4),x=all[0];
+const standalone=matchMedia('(display-mode: standalone)').matches;
+return `<div class="top"><div class="brand">${S.logo?`<img src="${S.logo}" class="mk" alt="">`:MK()}<div><div class="logo">${esc(S.salon)}</div><small>Hair History</small></div></div><a href="#/settings">${S.avatar?`<img class="av" style="width:44px;height:44px" src="${S.avatar}" alt="">`:`<div class="av" style="width:44px;height:44px">${esc(ini(S.stylist))}</div>`}</a></div>
+<h1>${g}, ${esc(S.stylist.split(' ')[0])}</h1><p class="mu" style="margin:0 0 16px">Cada detalle, cada visita, cada vez.</p>
+${S.tip&&!standalone?`<div class="card tip"><small>Tip: agrega Hair History a tu pantalla de inicio — mira <a href="#/settings" style="text-decoration:underline">cómo</a>.</small><b onclick="S.tip=false;save();go()" style="cursor:pointer;padding:6px">✕</b></div>`:''}
+<div class="grid"><div class="card stat"><b>${A.length}</b><small>Clientes registrados</small></div><div class="card stat"><b>${A.filter(c=>c.reg.startsWith(ym)).length}</b><small>Nuevos este mes</small></div><div class="card stat"><b>${all.filter(z=>z.v.dt.startsWith(ym)).length}</b><small>Visitas este mes</small></div><div class="card stat"><small>Actividad reciente</small><div style="font-size:13.5px;margin-top:6px"><b style="font-family:inherit;font-size:14px">${x?esc(x.c.name):'—'}</b>${x?esc(x.v.svc)+' · '+fmt(x.v.dt):''}</div></div></div>
+<h2>Accesos rápidos</h2><div class="qa"><a href="#/new-client"><span>＋</span>Nuevo cliente</a><a href="#/new"><span>✂</span>Nueva visita</a><a href="#/clients" onclick="setTimeout(()=>$('#q')&&$('#q').focus(),60)"><span>⌕</span>Buscar</a></div>
+${dueList()}<h2>Clientes recientes</h2>${r.map(c=>{const l=last(c);return `<a class="li" href="#/client/${c.id}">${av(c,54)}<div><b>${esc(c.name)}</b><small>Última visita ${l?fmt(l.dt):'—'}</small><small>${l?esc(l.svc):''}</small></div><span class="mu">›</span></a>`}).join('')}`}
+function listHTML(){const dg=s=>s.replace(/\D/g,''),k=q.trim().toLowerCase();
+let L=S.clients.filter(c=>!k||c.name.toLowerCase().includes(k)||(dg(k)&&dg(c.phone).includes(dg(k))));
+if(flt!=='all')L=L.filter(c=>{const l=last(c);return l&&l[flt]});
+L.sort((a,b)=>sortBy==='az'?a.name.localeCompare(b.name):((last(b)||{dt:''}).dt).localeCompare((last(a)||{dt:''}).dt));
+return L.length?L.map(cli).join(''):'<p class="mu" style="text-align:center;padding:30px">No hay clientes con esa búsqueda.</p>'}
+function list(){$('#cl').innerHTML=listHTML()}
+function clients(){const f=[['all','Todos'],['color','Color'],['cut','Corte'],['treat','Tratamiento']];
+return `<div class="top"><h1 style="margin:8px 0">Clientes</h1><a class="btn" style="min-height:42px" href="#/new-client">＋ Nuevo</a></div>
+<input id="q" type="search" placeholder="Buscar por nombre o teléfono" value="${esc(q)}" oninput="q=this.value;list()">
+<div class="chips">${f.map(x=>`<span class="chip ${flt===x[0]?'on':''}" onclick="flt='${x[0]}';go()">${x[1]}</span>`).join('')}<span class="chip" onclick="sortBy=sortBy==='az'?'recent':'az';go()">Orden: ${sortBy==='az'?'A–Z':'Recientes'}</span></div><div id="cl">${listHTML()}</div>`}
+function profile(c){const l=last(c),lc=lastOf(c,'cut'),lf=lastOf(c,'formula'),lt=lastOf(c,'treat'),h=c.hair,p=c.pref;
+const al=p.allergies&&!/^(none|—)$/i.test(p.allergies)?p.allergies:'';
+const recall=l?`<div class="hero"><div class="hp">${l.after?`<img src="${PU(l.after)}" data-s="${l.after}" onclick="zp(this)" alt="${esc(c.name)}">`:''}</div><div><small>ÚLTIMA VISITA</small><b class="serif">${ago(l.dt)}</b><small>${fmt(l.dt)} · ${esc(l.svc)}</small>${dueTxt(c)}</div></div>
+${al||p.instructions?`<div class="card warn"><b>Ojo con esto</b>${rows({Alergias:al,Preferencias:p.instructions})}</div>`:''}
+<div class="card"><b>Cómo se hizo</b>${rows({Corte:lc?[lc.cut,lc.len].filter(Boolean).join(' · '):'','Notas del corte':lc&&lc.cutNote,'Fórmula de color':lf?[lf.formula,lf.brand,lf.dev,lf.proc].filter(Boolean).join(' · '):'',Tratamiento:lt?[lt.treat,lt.tProd].filter(Boolean).join(' — '):'',Productos:l.prods||l.style,'Para la próxima':l.next})}</div>`:'<div class="card mu">Aún no hay visitas — toca Nueva visita después de su primera cita.</div>';
+let body='';
+if(tab==='profile')body=recall+`<div class="card"><b>Datos personales</b>${rows({Nombre:c.name,'Teléfono':c.phone,Correo:c.email,'Cumpleaños':c.bday&&fmt(c.bday),Registro:fmt(c.reg),Notas:c.notes})}</div>
+<div class="card"><b>Características del cabello</b>${rows({Tipo:h.type,'Color natural':h.natural,'Color actual':h.current,Largo:h.length,Textura:h.texture,Estado:h.condition,'Cuero cabelludo':h.scalp,Consideraciones:h.considerations})}</div>
+<div class="card"><b>Preferencias</b>${rows({'Estilos favoritos':p.styles,'Colores favoritos':p.colors,'Le gusta':p.likes,'No le gusta':p.dislikes,'Alergias':p.allergies,Instrucciones:p.instructions})}</div>`;
+if(tab==='history')body=vs(c).length?`<div class="tl">${vs(c).map(v=>`<a class="card" href="#/visit/${c.id}/${v.id}"><small>${fmt(v.dt)} · ${esc(v.stylist)}</small><div style="display:flex;gap:10px;margin-top:6px"><img src="${PU(v.after)}" loading="lazy" style="width:54px;height:70px;object-fit:cover;border-radius:10px" alt=""><div><b>${esc(v.svc)}</b><br><small>${esc([v.cut,v.formula,v.treat].filter(Boolean).join(' · '))}</small></div></div></a>`).join('')}</div>`:'<p class="mu">Aún no hay visitas registradas.</p>';
+if(tab==='gallery')body=vs(c).map(v=>`<h2 style="font-size:17px;margin:14px 0 8px">${fmt(v.dt)} — ${esc(v.svc)}</h2><div class="ph">${[['Antes',v.before],['Después',v.after],...(v.extra||[]).map((e,i)=>['Ref. '+(i+1),e])].filter(x=>x[1]).map(x=>`<figure><img src="${PU(x[1])}" data-s="${x[1]}" loading="lazy" alt="${esc(c.name+' · '+x[0]+' · '+fmt(v.dt))}" onclick="zp(this)"><figcaption>${x[0]}</figcaption></figure>`).join('')}</div>`).join('')||'<p class="mu">Aún no hay fotos.</p>';
+return `<a href="#/clients" class="mu">‹ Clientes</a><div class="card" style="text-align:center;margin-top:10px">${av(c,88)}<h1 style="margin:8px 0 2px">${esc(c.name)}</h1><a class="mu" href="tel:${esc(c.phone)}">${esc(c.phone)}</a><div style="display:flex;gap:10px;margin-top:14px"><a class="btn f" href="#/new/${c.id}">＋ Nueva visita</a><a class="btn o" href="#/client/${c.id}/edit">Editar</a></div></div>
+<div class="tabs">${[['profile','Perfil'],['history','Historial'],['gallery','Galería']].map(t=>`<a class="${tab===t[0]?'on':''}" href="javascript:void 0" onclick="tab='${t[0]}';go()">${t[1]}</a>`).join('')}</div>${body}`}
+const cmp=(a,al,b,bl)=>`<div class="cmp">${[[a,al],[b,bl]].map(x=>x[0]?`<figure style="margin:0"><img src="${PU(x[0])}" data-s="${x[0]}" alt="${esc(x[1])}" onclick="zp(this)"><figcaption>${esc(x[1])}</figcaption></figure>`:'').join('')}</div>`;
+function visit(c,v){const L=vs(c),prev=L[L.findIndex(x=>x.id===v.id)+1];
+return `<a href="#/client/${c.id}" class="mu" onclick="tab='history'">‹ ${esc(c.name)}</a><h1>${esc(v.svc)}</h1><p class="mu" style="margin:0 0 14px">${fmt(v.dt)} · ${esc(v.stylist)}</p>
+<h2 style="font-size:18px;margin-top:6px">Antes y después</h2>${cmp(v.before,'Antes · '+fmt(v.dt),v.after,'Después · '+fmt(v.dt))}
+${prev&&prev.after?`<h2 style="font-size:18px">Antes vs. ahora</h2>${cmp(prev.after,'Resultado anterior · '+fmt(prev.dt)+' · '+prev.svc,v.after,'Esta visita · '+fmt(v.dt)+' · '+v.svc)}`:''}
+<div class="card">${rows({'Volver en':v.ret&&v.ret+' semanas',Duración:v.dur,Corte:[v.cut,v.len,v.layers&&'Capas '+v.layers,v.bangs&&'Fleco: '+v.bangs].filter(Boolean).join(' · '),'Notas del corte':v.cutNote,Color:v.color,Marca:v.brand,'Fórmula':v.formula,Oxidante:v.dev,Exposición:v.proc,'Notas de color':v.cNote,Tratamiento:[v.treat,v.tBrand].filter(Boolean).join(' · '),Producto:v.tProd,Aplicación:v.tHow,Shampoo:v.shampoo,Acondicionador:v.cond,Mascarilla:v.mask,Peinado:v.style,Otros:v.other,Productos:v.prods,'Estado del cabello':v.cond2,'Opinión de la cliente':v.feedback,Recomendaciones:v.rec,'Para la próxima':v.next,Precio:S.showPrice?v.price:''})}</div>
+${(v.extra||[]).length?`<div class="ph">${v.extra.map(e=>`<img src="${PU(e)}" data-s="${e}" loading="lazy" onclick="zp(this)" alt="">`).join('')}</div>`:''}
+<a class="btn o f" style="margin-top:12px" href="#/visit/${c.id}/${v.id}/edit">Editar visita</a><button class="btn dng f" style="margin-top:10px" onclick="delVisit('${c.id}','${v.id}')">Eliminar visita</button>`}
+const inp=(l,n,v='',o={})=>{const os=o.opts&&v&&!o.opts.includes(v)?[...o.opts,v]:o.opts;return `<label class="f"><span>${l}</span>${os?`<select name="${n}"><option value="">—</option>${os.map(x=>`<option${x==v?' selected':''}>${esc(x)}</option>`).join('')}</select>`:o.t?`<textarea name="${n}">${esc(v)}</textarea>`:`<input name="${n}" type="${o.type||'text'}" value="${esc(v)}"${o.ph?` placeholder="${o.ph}"`:''}>`}</label>`};
+const sec=(n,t,b,open)=>`<details class="sec"${open?' open':''}><summary><i>${n}</i>${t}</summary><div class="body">${b}</div></details>`;
+function prev(){const sl=(k,l,s)=>s?`<div style="position:relative"><img src="${PU(s)}" alt=""></div>`:`<label><b style="font-size:24px">＋</b>${l}<input type="file" accept="image/*" hidden onchange="pick('${k}',this)"></label>`;
+$('#pv').innerHTML=`<div class="up">${sl('before','Antes',draft.before)}${sl('after','Después',draft.after)}</div><small>Fotos de referencia</small><div class="up" style="margin-top:6px">${draft.extra.map(s=>`<img src="${PU(s)}" alt="">`).join('')}<label><b style="font-size:24px">＋</b>Agregar fotos<input type="file" accept="image/*" multiple hidden onchange="pick('extra',this)"></label></div>${draft.before||draft.after||draft.extra.length?'<a class="mu" style="text-decoration:underline" onclick="draft={before:\'\',after:\'\',extra:[]};prev()">Quitar fotos</a>':''}`}
+const rs=(src,m,q)=>new Promise(r=>{const i=new Image();i.onload=()=>{const k=Math.min(1,m/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);r(c.toDataURL('image/jpeg',q))};i.src=src});
+const rimg=(f,m=1280,q=.75)=>new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(rs(fr.result,m,q));fr.readAsDataURL(f)});
+async function pick(k,el){for(const f of el.files){const s=await rimg(f,k==='avatar'?200:1280,k==='avatar'?.8:.75);if(k==='extra')draft.extra.push(s);else if(k==='avatar')dAv=s;else draft[k]=s}if(k==='avatar')$('#avp').src=dAv;else prev()}
+const SV=['Corte','Tinte','Balayage','Luces / mechas','Matiz / gloss','Corte + tinte','Tratamiento','Alaciado de keratina','Peinado / secado','Otro'];
+function visitForm(c,v){const o=v||{dt:today()};draft={before:o.before||'',after:o.after||'',extra:[...(o.extra||[])]};window._vc=c?c.id:'';window._vid=v?v.id:'';
+setTimeout(prev,0);
+return `<a href="javascript:history.back()" class="mu">‹ Atrás</a><h1>${v?'Editar visita':'Nueva visita'}</h1><form id="vf" onsubmit="return saveV(event)">
+${c?`<div class="li">${av(c)}<div><b>${esc(c.name)}</b><small>${esc((c.pref.allergies&&!/^(none|—)$/i.test(c.pref.allergies)?'⚠ '+c.pref.allergies:c.pref.instructions)||'').slice(0,70)}</small></div></div>`:`<label class="f"><span>Cliente</span><select name="cid" required><option value="">Elige un cliente…</option>${[...S.clients].sort((a,b)=>a.name.localeCompare(b.name)).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></label>`}
+${sec(1,'Fotos','<div id="pv"></div>',1)}
+${sec(2,'Servicio',inp('Fecha','dt',o.dt,{type:'date'})+inp('Servicio','svc',o.svc,{opts:SV})+inp('Volver en (semanas)','ret',o.ret,{opts:['2','4','6','8','10','12']}),1)}
+${sec(3,'Corte',inp('Cómo se cortó','cut',o.cut)+inp('Largo','len',o.len,{opts:['Corto','A la barbilla','Medio','Largo']})+inp('Notas para la próxima','cutNote',o.cutNote,{t:1}))}
+${sec(4,'Color',inp('Técnica / zona','color',o.color,{opts:['Raíz','Color completo','Balayage','Luces / mechas','Matiz / gloss','Cobertura de canas']})+inp('Marca','brand',o.brand,{opts:['Wella','Schwarzkopf','L\'Oréal Pro','Redken','Matrix','Davines','Olaplex']})+inp('Fórmula','formula',o.formula)+inp('Oxidante','dev',o.dev,{opts:['5 vol','10 vol','20 vol','30 vol','40 vol','Sin oxidante']})+inp('Tiempo de exposición','proc',o.proc,{opts:['10 min','15 min','20 min','30 min','35 min','45 min','60 min']}))}
+${sec(5,'Tratamiento y productos',inp('Tratamiento','treat',o.treat)+inp('Productos usados / recomendados','prods',o.prods,{t:1}))}
+${sec(6,'Para la próxima cita',inp('Qué recordar para la próxima','next',o.next,{t:1}))}
+<div class="bar"><button class="btn f" type="submit">Guardar visita</button></div></form>`}
+async function saveV(e){e.preventDefault();const fd=Object.fromEntries(new FormData(e.target)),cid=fd.cid||_vc,c=S.clients.find(x=>x.id===cid);if(!c){toast('Elige un cliente');return false}delete fd.cid;
+if(!fd.svc){toast('Elige el servicio realizado');return false}
+const btn=e.target.querySelector('button[type=submit]');btn.disabled=true;btn.textContent='Subiendo fotos…';busy(1,'Guardando visita…');
+let B,A,X=[];try{B=await upd(draft.before);A=await upd(draft.after);for(const x of draft.extra)X.push(await upd(x))}catch(err){toast('No se pudo subir la foto: '+err.message);btn.disabled=false;btn.textContent='Guardar visita';busy(0);return false}
+const old=c.visits.find(x=>x.id===_vid),r={...old,...fd,id:_vid||uid(),stylist:(old&&old.stylist)||S.stylist,before:B,after:A,extra:X};
+if(old){try{await rmPhotos(phs(old).filter(x=>!phs(r).includes(x)))}catch(err){}}
+if(old)c.visits[c.visits.indexOf(old)]=r;else c.visits.push(r);
+busy(0);if(save()){toast('Visita guardada ✓');tab='history';location.hash='#/client/'+cid}return false}
+const OP={ht:['Lacio','Ondulado','Rizado (3B)','Chino / muy rizado','Ondulado con frizz'],ln:[],cn:[]};
+function clientForm(c){const h=c?c.hair:{},p=c?c.pref:{};dAv=c?c.avatar:'';window._cc=c?c.id:'';
+return `<a href="javascript:history.back()" class="mu">‹ Atrás</a><h1>${c?'Editar cliente':'Nuevo cliente'}</h1><form onsubmit="return saveC(event)">
+<div class="card" style="display:flex;gap:14px;align-items:center"><img id="avp" class="av" style="width:72px;height:72px" src="${dAv||'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'}" alt=""><label class="btn o">Agregar foto<input type="file" accept="image/*" hidden onchange="pick('avatar',this)"></label></div>
+<div class="card">${inp('Nombre completo *','name',c&&c.name)+inp('Teléfono / WhatsApp','phone',c&&c.phone,{type:'tel'})+inp('Cumpleaños','bday',c&&c.bday,{type:'date'})}</div>
+<div class="card"><b>Antes de empezar</b>${inp('Alergias / sensibilidades (¿prueba de alergia?)','alg',p.allergies)+inp('Tipo de cabello','ht',h.type,{opts:OP.ht})+inp('Color natural / nivel','nat',h.natural)}</div>
+<div class="card"><b>Sus preferencias</b>${inp('Qué le encanta y qué nunca quiere','ins',p.instructions,{t:1})+inp('Notas privadas','notes',c&&c.notes,{t:1})}</div>
+<div class="bar"><button class="btn f" type="submit">Guardar cliente</button></div>
+${c?`<button type="button" class="btn dng f" style="margin-top:12px" onclick="delClient('${c.id}')">Eliminar cliente</button>`:''}</form>`}
+function saveC(e){e.preventDefault();const f=Object.fromEntries(new FormData(e.target));if(!f.name.trim()){toast('El nombre es obligatorio');return false}
+let c=S.clients.find(x=>x.id===_cc);const data={name:f.name.trim(),phone:f.phone,bday:f.bday,notes:f.notes,avatar:dAv,hair:{...(c?c.hair:{}),type:f.ht,natural:f.nat},pref:{...(c?c.pref:{}),allergies:f.alg,instructions:f.ins}};
+if(c)Object.assign(c,data);else{c={id:'c'+Date.now(),reg:today(),visits:[],email:'',...data};S.clients.push(c)}
+if(save()){toast('Cliente guardado ✓');tab='profile';location.hash='#/client/'+c.id}return false}
+function settings(){return `<h1>Ajustes</h1>
+<div class="card"><div style="display:flex;gap:14px;align-items:center;margin-bottom:12px">${S.avatar?`<img id="avp" class="av" style="width:64px;height:64px" src="${S.avatar}" alt="">`:`<div class="av" style="width:64px;height:64px">${esc(ini(S.stylist))}</div><img id="avp" hidden>`}<label class="btn o">Foto de perfil<input type="file" accept="image/*" hidden onchange="setAv(this)"></label></div>
+<label class="f"><span>Nombre del salón</span><input value="${esc(S.salon)}" onchange="S.salon=this.value;save()"></label><label class="f"><span>Nombre de la estilista</span><input value="${esc(S.stylist)}" onchange="S.stylist=this.value;save()"></label>
+<label class="row" style="align-items:center"><span>Mostrar precios en las visitas</span><input type="checkbox" style="width:24px;min-height:24px" ${S.showPrice?'checked':''} onchange="S.showPrice=this.checked;save()"></label></div>
+<div class="card"><b>Instalar Hair History</b><p class="mu" style="margin:6px 0 10px">Agrégala a tu pantalla de inicio para abrirla como una app, en pantalla completa.</p>
+<p><b>iPhone</b><br>1. Abre este sitio en Safari.<br>2. Toca el ícono de Compartir.<br>3. Elige “Agregar a pantalla de inicio”.<br>4. Confirma.</p><p><b>Android</b><br>1. Abre este sitio en Chrome.<br>2. Abre el menú del navegador.<br>3. Elige “Instalar app” o “Agregar a pantalla de inicio”.</p>
+${dp?'<button class="btn f" onclick="dp.prompt()">Instalar app</button>':'<small>Tu navegador decide cuándo ofrecer la instalación.</small>'}</div>
+<div class="card"><b>Ayuda</b><p class="mu" style="margin:6px 0 0">Busca a un cliente para ver al instante su último corte, fórmula y tratamiento. Toca <b>Nueva visita</b> después de cada cita y sube las fotos de antes y después: tu historial se arma solo. La app cambia a modo oscuro o claro según la configuración de tu celular.</p></div>
+<button class="btn o f" onclick="SB.auth.signOut().then(()=>location.reload())">Cerrar sesión</button><button class="btn o f" style="margin-top:10px;color:var(--dg)" onclick="resetDemo()">Borrar todos los clientes y cargar datos de ejemplo</button><p class="mu" style="text-align:center">Hair History · tus datos se guardan de forma segura en tu cuenta</p>`}
+async function setAv(el){S.avatar=await rimg(el.files[0],200,.8);save();go()}
+async function go(){if(!window._in)return;const [p,a,b,c]=location.hash.slice(2).split('/'),C=id=>S.clients.find(x=>x.id===id);if(C(a)&&['client','visit','new'].includes(p))await sign(C(a).visits.flatMap(v=>[v.before,v.after,...(v.extra||[])]));let h;
+if(p==='clients')h=clients();else if(p==='client')h=C(a)?(b==='edit'?clientForm(C(a)):profile(C(a))):nf();else if(p==='new-client')h=clientForm();else if(p==='new')h=visitForm(C(a));
+else if(p==='visit'){const c0=C(a),v=c0&&c0.visits.find(x=>x.id===b);h=v?(c==='edit'?visitForm(c0,v):visit(c0,v)):nf()}else if(p==='settings')h=settings();else h=home();
+$('#v').innerHTML=h;scrollTo(0,0);const n={clients:'clients','client':'clients','new-client':'clients',visit:'clients',new:'new',settings:'settings'}[p]||'home';document.querySelectorAll('nav a').forEach(x=>x.classList.toggle('on',x.id==='n-'+n))}
+addEventListener('hashchange',go);addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e});
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+const SB=supabase.createClient('https://xcvligitjxbwhustcerh.supabase.co','sb_publishable_j20njjuw30VPtOLPZBim3w_UojtqR4x');let synced={};
+async function sync(){const rows=S.clients.filter(c=>synced[c.id]!==JSON.stringify(c));if(!rows.length)return;
+const {error}=await SB.from('clients').upsert(rows.map(c=>({id:c.id,data:c,updated_at:new Date().toISOString()})));
+if(error)toast('No se pudo guardar en la nube: '+error.message);else rows.forEach(c=>synced[c.id]=JSON.stringify(c))}
+async function loadCloud(){const {data,error}=await SB.from('clients').select('id,data');if(error){toast('No se pudieron cargar los clientes: '+error.message);return}
+if(!data.length){S.clients=seed2();await sync()}else{S.clients=data.map(r=>r.data);S.clients.forEach(c=>synced[c.id]=JSON.stringify(c))}}
+async function resetDemo(){if(!confirm('¿Borrar TODOS los clientes y cargar los datos de ejemplo?'))return;busy(1,'Restableciendo…');try{await rmPhotos(S.clients.flatMap(c=>c.visits.flatMap(phs)))}catch(e){busy(0);toast(e.message);return}const {error}=await SB.from('clients').delete().neq('id','');if(error){busy(0);toast(error.message);return}synced={};S.clients=seed2();await sync();busy(0);go();toast('Datos de ejemplo restaurados')}
+function loginView(){document.querySelector('nav').style.display='none';$('#v').innerHTML=`<div style="padding-top:56px;text-align:center">${MK('big')}<div class="logo" style="font-size:34px;margin-top:12px">Hair History</div><p class="mu">Inicia sesión en tu salón</p></div><form onsubmit="return signIn(event)" style="margin-top:20px">${inp('Correo','email','',{type:'email'})}${inp('Contraseña','password','',{type:'password'})}<button class="btn f" type="submit">Entrar</button></form>`}
+async function signIn(e){e.preventDefault();const f=Object.fromEntries(new FormData(e.target));busy(1,'Entrando…');const {error}=await SB.auth.signInWithPassword({email:f.email,password:f.password});if(error){busy(0);toast('Correo o contraseña incorrectos');return false}boot();return false}
+async function boot(){busy(1,'Abriendo tu salón…');const {data:{session}}=await SB.auth.getSession();if(!session){busy(0);return loginView()}document.querySelector('nav').style.display='';await loadCloud();window._in=true;await go();busy(0)}
+const urls={};let urlT=Date.now();
+const PU=s=>s&&s.startsWith('sb:')?(urls[s.slice(3)+'_t.jpg']||''):s;
+async function sign(list){if(Date.now()-urlT>3e6){for(const k in urls)delete urls[k];urlT=Date.now()}
+const need=[...new Set(list)].filter(x=>x&&x.startsWith('sb:')).map(x=>x.slice(3)+'_t.jpg').filter(k=>!urls[k]);if(!need.length)return;
+const {data}=await SB.storage.from('photos').createSignedUrls(need,3600);(data||[]).forEach(x=>{if(x.signedUrl)urls[x.path]=x.signedUrl})}
+async function zp(el){const s=el.dataset.s;if(!s||!s.startsWith('sb:'))return zoom(el.src,el.alt);const {data}=await SB.storage.from('photos').createSignedUrl(s.slice(3)+'.jpg',600);zoom(data?data.signedUrl:el.src,el.alt)}
+async function up(du){const {data:{session}}=await SB.auth.getSession(),id=session.user.id+'/'+uid()+uid();
+const full=await (await fetch(du)).blob(),th=await (await fetch(await rs(du,480,.7))).blob();
+for(const [k,b] of [['.jpg',full],['_t.jpg',th]]){const {error}=await SB.storage.from('photos').upload(id+k,b,{contentType:'image/jpeg'});if(error)throw error}
+return 'sb:'+id}
+const upd=s=>s&&s.startsWith('data:image/jpeg')?up(s):s;
+boot();
+</script></body></html>
