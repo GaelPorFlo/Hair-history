@@ -1,7 +1,7 @@
 /* Hair History · js/app.js · v5
    Conexión a Supabase: URL y clave PÚBLICA (publishable). Los datos los protegen
    las reglas RLS de sql/03_politicas.sql. Nunca pongas aquí la clave secret / service_role. */
-const APP_V='6';
+const APP_V='7';
 const SUPABASE_URL='https://xcvligitjxbwhustcerh.supabase.co';
 const SUPABASE_KEY='sb_publishable_j20njjuw30VPtOLPZBim3w_UojtqR4x';
 const BUCKET='hairhistory-fotos';
@@ -62,7 +62,7 @@ V(7,'Cobertura de canas + corte',{cut:'Bob suave',len:'A la barbilla',color:'Cob
 const PK='hairhistory_prefs';
 const prefs=(()=>{try{return {showPrice:true,tip:true,...JSON.parse(localStorage.getItem(PK))}}catch(e){return {showPrice:true,tip:true}}})();
 const savePrefs=()=>{try{localStorage.setItem(PK,JSON.stringify(prefs))}catch(e){}};
-let S={me:null,salon:{id:'',nombre:'Hair History'},team:[],equipo:[],clients:[]};
+let S={me:null,salon:{id:'',nombre:'Hair History'},team:[],equipo:[],clients:[],citas:[],ventas:{}};
 let tab='profile',q='',sortBy='az',flt='all',dp=null,draft={},dAv='',lastLoad=0;
 
 /* ---------- Equipo y permisos (la base de datos es la que manda; esto solo ajusta la pantalla) ---------- */
@@ -100,8 +100,8 @@ async function up(du){const id=S.me.salonId+'/'+uid();
 const upd=s=>s&&s.startsWith('data:image/jpeg')?up(s):s;
 
 /* ---------- Datos (Supabase) ---------- */
-async function fetchAll(table,cols){let out=[],from=0;const size=1000;
-  for(;;){const {data,error}=await SB.from(table).select(cols).order('id').range(from,from+size-1);if(error)throw error;out=out.concat(data||[]);if(!data||data.length<size)break;from+=size}return out}
+async function fetchAll(table,cols,ord=['id']){let out=[],from=0;const size=1000;
+  for(;;){let qy=SB.from(table).select(cols);ord.forEach(o=>{qy=qy.order(o)});const {data,error}=await qy.range(from,from+size-1);if(error)throw error;out=out.concat(data||[]);if(!data||data.length<size)break;from+=size}return out}
 async function loadTeam(){const {data,error}=await SB.from('hairhistory_staff').select('user_id,nombre,rol,activo').order('creado_en');if(error)throw error;S.team=data||[]}
 async function loadEquipo(){const {data,error}=await SB.rpc('hairhistory_equipo');if(error)throw error;S.equipo=data||[]}
 async function loadData(){
@@ -110,6 +110,10 @@ async function loadData(){
   cl.forEach(r=>{by[r.id]={...r.datos,id:r.id,creadoPor:r.creado_por,creadoPorNombre:r.creado_por_nombre,reg:(r.datos&&r.datos.reg)||String(r.creado_en).slice(0,10),visits:[]}});
   vi.forEach(r=>{const c=by[r.cliente_id];if(c)c.visits.push({...r.datos,id:r.id,dt:r.fecha,stylistId:r.estilista_id,stylist:r.estilista_nombre})});
   S.clients=Object.values(by);lastLoad=Date.now()}
+async function loadCitas(){const rows=await fetchAll('hairhistory_citas','id,cliente_id,estilista_id,estilista_nombre,inicio,duracion_min,servicio,notas,estado,visita_id,creado_por',['inicio','id']);
+  S.citas=rows.map(r=>({id:r.id,cid:r.cliente_id,estId:r.estilista_id,estNom:r.estilista_nombre,t:new Date(r.inicio),dur:r.duracion_min,svc:r.servicio,notas:r.notas,estado:r.estado,visitaId:r.visita_id,by:r.creado_por}))}
+async function loadVentas(){const rows=await fetchAll('hairhistory_ventas','visita_id,estilista_id,fecha,servicio,monto,metodo',['visita_id']);S.ventas={};
+  rows.forEach(r=>{S.ventas[r.visita_id]={vid:r.visita_id,estId:r.estilista_id,fecha:r.fecha,svc:r.servicio,monto:Number(r.monto),metodo:r.metodo}})}
 const cData=c=>{const {id,visits,creadoPor,creadoPorNombre,...rest}=c;return rest};
 const vData=v=>{const {id,dt,stylist,stylistId,...rest}=v;return rest};
 async function saveClient(c,isNew){
@@ -125,7 +129,7 @@ async function delClient(id){const c=S.clients.find(x=>x.id===id),n=c.visits.fla
   busy(1,'Eliminando cliente…');
   try{const {data,error}=await SB.from('hairhistory_clientes').delete().eq('id',id).select('id');if(error)throw error;
     if(!data||!data.length)throw new Error('No tienes permiso para eliminar a este cliente');
-    S.clients=S.clients.filter(x=>x.id!==id);let warn='';
+    S.clients=S.clients.filter(x=>x.id!==id);S.citas=S.citas.filter(x=>x.cid!==id);c.visits.forEach(v=>{delete S.ventas[v.id]});let warn='';
     try{await rmPhotos(c.visits.flatMap(phs))}catch(e){warn=' (algunas fotos no se pudieron borrar del almacenamiento)'}
     busy(0);toast('Cliente eliminado'+warn);location.hash='#/clients'}
   catch(e){busy(0);toast('No se pudo eliminar: '+e.message)}}
@@ -135,7 +139,7 @@ async function delVisit(cid,vid){const c=S.clients.find(x=>x.id===cid),v=c.visit
   busy(1,'Eliminando visita…');
   try{const {data,error}=await SB.from('hairhistory_visitas').delete().eq('id',vid).select('id');if(error)throw error;
     if(!data||!data.length)throw new Error('No tienes permiso para eliminar esta visita');
-    c.visits=c.visits.filter(x=>x.id!==vid);let warn='';
+    c.visits=c.visits.filter(x=>x.id!==vid);delete S.ventas[vid];S.citas.forEach(x=>{if(x.visitaId===vid)x.visitaId=null});let warn='';
     try{await rmPhotos(phs(v))}catch(e){warn=' (algunas fotos no se pudieron borrar del almacenamiento)'}
     busy(0);toast('Visita eliminada'+warn);tab='history';location.hash='#/client/'+cid}
   catch(e){busy(0);toast('No se pudo eliminar: '+e.message)}}
@@ -184,7 +188,7 @@ const OPT={
   nat:['Negro','Castaño oscuro','Castaño medio','Castaño claro','Rubio oscuro','Rubio medio','Rubio claro','Pelirrojo','Canoso / blanco','Mezcla con canas'],
   alg:['Ninguna conocida','Tintes (PPD)','Amoníaco','Decolorante / peróxido','Látex','Fragancias','Keratina / formol','Cuero cabelludo sensible','Otro']};
 const ov=x=>Array.isArray(x)?x[0]:x,ol=x=>Array.isArray(x)?x[1]:x;
-const inp=(l,n,v='',o={})=>`<label class="f${o.full?' full':''}"><span>${l}</span><input name="${n}" type="${o.type||'text'}" value="${esc(v)}"${o.ph?` placeholder="${esc(o.ph)}"`:''}${o.im?` inputmode="${o.im}"`:''}${o.ac?` autocomplete="${o.ac}"`:''}${o.cap?` autocapitalize="${o.cap}"`:''}></label>`;
+const inp=(l,n,v='',o={})=>`<label class="f${o.full?' full':''}"><span>${l}</span><input name="${n}" type="${o.type||'text'}" value="${esc(v)}"${o.ph?` placeholder="${esc(o.ph)}"`:''}${o.im?` inputmode="${o.im}"`:''}${o.ac?` autocomplete="${o.ac}"`:''}${o.cap?` autocapitalize="${o.cap}"`:''}${o.step?` step="${o.step}"`:''}${o.min!=null?` min="${o.min}"`:''}></label>`;
 const ta=(l,n,v='',o={})=>`<label class="f full"><span>${l}</span><textarea name="${n}" rows="3"${o.ph?` placeholder="${esc(o.ph)}"`:''}>${esc(v)}</textarea></label>`;
 const sel=(l,n,v='',opts,o={})=>{v=v==null?'':String(v);let vals=opts.map(ov);const hasO=vals.includes('Otro');if(v&&!hasO&&!vals.includes(v))opts=[...opts,[v,v]];vals=opts.map(ov);const isO=hasO&&v&&!vals.includes(v);
   return `<div class="f${o.full?' full':''}"><span>${l}</span><select name="${n}" aria-label="${esc(l)}" onchange="otroT(this)"><option value="">Elige una opción…</option>${opts.map(x=>`<option value="${esc(ov(x))}"${(String(ov(x))===v||(isO&&ov(x)==='Otro'))?' selected':''}>${esc(ol(x))}</option>`).join('')}</select>${hasO?`<input class="otro" name="${n}__o" placeholder="Escribe cuál" value="${isO?esc(v):''}"${isO?'':' hidden'}>`:''}</div>`};
@@ -211,8 +215,8 @@ function home(){const A=S.clients,ym=today().slice(0,7),all=A.flatMap(c=>c.visit
 `<h1>${g}, ${esc(S.me.nombre.split(' ')[0])}</h1><p class="mu" style="margin:0 0 16px">Cada detalle, cada visita, cada vez.</p>
 ${prefs.tip&&!standalone?`<div class="card tip"><small>Tip: agrega Hair History a tu pantalla de inicio — mira <a href="#/settings" style="text-decoration:underline">cómo</a>.</small><b onclick="prefs.tip=false;savePrefs();go(true)" style="cursor:pointer;padding:6px">✕</b></div>`:''}
 <div class="cols"><div><div class="grid"><div class="card stat"><b>${A.length}</b><small>Clientes registrados</small></div><div class="card stat"><b>${A.filter(c=>c.reg.startsWith(ym)).length}</b><small>Nuevos este mes</small></div><div class="card stat"><b>${mine}</b><small>Mis visitas este mes</small><small style="display:block;font-size:11.5px">${month.length} en todo el salón</small></div><div class="card stat"><small>Actividad reciente</small><div style="font-size:13.5px;margin-top:6px"><b style="font-family:inherit;font-size:14px">${x?esc(x.c.name):'—'}</b>${x?esc(x.v.svc)+' · '+fmt(x.v.dt)+'<br><small>Atendió '+esc(vName(x.v))+'</small>':''}</div></div></div>
-<h2>Accesos rápidos</h2><div class="qa"><a href="#/new-client"><span>＋</span>Nuevo cliente</a><a href="#/new"><span>✂</span>Nueva visita</a><a href="#/clients" onclick="setTimeout(()=>$('#q')&&$('#q').focus(),80)"><span>⌕</span>Buscar</a></div></div>
-<div>${A.length?'':`<div class="card" style="text-align:center"><b>Aún no hay clientes</b><p class="mu" style="margin:6px 0 12px">Toca “Nuevo cliente” para registrar a la primera.${isAdmin()?' También puedes cargar clientes de ejemplo desde Ajustes.':''}</p></div>`}
+<h2>Accesos rápidos</h2><div class="qa"><a href="#/new-client"><span>＋</span>Nuevo cliente</a><a href="#/new"><span>✂</span>Nueva visita</a><a href="#/cita-new"><span><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16"/></svg></span>Agendar cita</a></div></div>
+<div>${todayCitas()}${A.length?'':`<div class="card" style="text-align:center"><b>Aún no hay clientes</b><p class="mu" style="margin:6px 0 12px">Toca “Nuevo cliente” para registrar a la primera.${isAdmin()?' También puedes cargar clientes de ejemplo desde Ajustes.':''}</p></div>`}
 ${dueList()}${r.length?'<h2>Clientes recientes</h2>':''}${r.map(c=>{const l=last(c);return `<a class="li" href="#/client/${c.id}">${av(c,54)}<div><b>${esc(c.name)}</b><small>Última visita ${l?fmt(l.dt):'—'}</small><small>${l?esc(l.svc)+' · '+esc(vName(l)):''}</small></div><span class="mu">›</span></a>`}).join('')}</div></div>`}
 
 /* ---------- Clientes ---------- */
@@ -253,7 +257,7 @@ function visit(c,v){const L=vs(c),prev=L[L.findIndex(x=>x.id===v.id)+1],mine=can
 `<h1>${esc(v.svc)}</h1><p class="mu" style="margin:0 0 14px">${fmt(v.dt)} · Atendió ${esc(vName(v))}</p>
 <h2 style="font-size:18px;margin-top:6px">Antes y después</h2>${cmp(v.before,'Antes · '+fmt(v.dt),v.after,'Después · '+fmt(v.dt))}
 ${prev&&prev.after?`<h2 style="font-size:18px">Antes vs. ahora</h2>${cmp(prev.after,'Resultado anterior · '+fmt(prev.dt)+' · '+prev.svc,v.after,'Esta visita · '+fmt(v.dt)+' · '+v.svc)}`:''}
-<div class="card">${rows({Atendió:vName(v),'Volver en':v.ret&&v.ret+' semanas',Duración:v.dur,Corte:[v.cut,v.len,v.layers&&'Capas '+v.layers,v.bangs&&'Fleco: '+v.bangs].filter(Boolean).join(' · '),'Notas del corte':v.cutNote,Color:v.color,Marca:v.brand,'Fórmula':v.formula,Oxidante:v.dev,Exposición:v.proc,'Notas de color':v.cNote,Tratamiento:[v.treat,v.tBrand].filter(Boolean).join(' · '),Producto:v.tProd,Aplicación:v.tHow,Shampoo:v.shampoo,Acondicionador:v.cond,Mascarilla:v.mask,Peinado:v.style,Otros:v.other,Productos:v.prods,'Estado del cabello':v.cond2,'Opinión de la cliente':v.feedback,Recomendaciones:v.rec,'Para la próxima':v.next,Precio:prefs.showPrice?v.price:''})}</div>
+<div class="card">${rows({Atendió:vName(v),'Volver en':v.ret&&v.ret+' semanas',Duración:v.dur,Corte:[v.cut,v.len,v.layers&&'Capas '+v.layers,v.bangs&&'Fleco: '+v.bangs].filter(Boolean).join(' · '),'Notas del corte':v.cutNote,Color:v.color,Marca:v.brand,'Fórmula':v.formula,Oxidante:v.dev,Exposición:v.proc,'Notas de color':v.cNote,Tratamiento:[v.treat,v.tBrand].filter(Boolean).join(' · '),Producto:v.tProd,Aplicación:v.tHow,Shampoo:v.shampoo,Acondicionador:v.cond,Mascarilla:v.mask,Peinado:v.style,Otros:v.other,Productos:v.prods,'Estado del cabello':v.cond2,'Opinión de la cliente':v.feedback,Recomendaciones:v.rec,'Para la próxima':v.next,Cobro:S.ventas[v.id]?money(S.ventas[v.id].monto)+' · '+metodoL(S.ventas[v.id].metodo):''})}</div>
 ${(v.extra||[]).length?`<div class="ph">${v.extra.map(e=>`<img src="${PU(e)}" data-s="${e}" loading="lazy" onclick="zp(this)" alt="">`).join('')}</div>`:''}
 ${mine?`<button class="btn dng f" style="margin-top:14px" onclick="delVisit('${c.id}','${v.id}')">Eliminar visita</button>`:`<p class="mu" style="text-align:center;margin-top:14px;font-size:13px">Esta visita la registró ${esc(vName(v))}. Solo ella o la administradora pueden editarla.</p>`}`}
 
@@ -270,20 +274,24 @@ function filtC(t){const s=$('#cid');if(!s)return;const cur=s.value,k=t.trim().to
   const L=[...S.clients].filter(c=>!k||c.name.toLowerCase().includes(k)||(dg(k)&&dg(c.phone).includes(dg(k)))||c.id===cur).sort((a,b)=>a.name.localeCompare(b.name));
   s.innerHTML=`<option value="">Elige un cliente…</option><option value="__new">＋ Nuevo cliente</option>`+L.map(x=>`<option value="${x.id}"${x.id===cur?' selected':''}>${esc(x.name)}</option>`).join('');if(cur==='__new')s.value='__new'}
 function cidT(el){const q3=$('#qc');if(q3)q3.hidden=el.value!=='__new';if(el.value==='__new'&&!window._rest){const n=document.querySelector('[name=q_name]');if(n)n.focus()}}
-function visitForm(c,v){const o=v||{dt:today()};draft={before:o.before||'',after:o.after||'',extra:[...(o.extra||[])]};window._vc=c?c.id:'';window._vid=v?v.id:'';
-  window._fk={key:v?'v:edit:'+v.id:'v:new:'+(c?c.id:''),kind:'visit'};const al=c?algTxt(c.pref):'';
-  const pick2=c?`<div class="li" style="margin-top:4px">${av(c)}<div><b>${esc(c.name)}</b><small>${esc((al?'⚠ '+al:(c.pref&&c.pref.instructions)||'')).slice(0,80)}</small></div></div>`
+function clientPicker(c){const al=c?algTxt(c.pref):'';
+  return c?`<div class="li" style="margin-top:4px">${av(c)}<div><b>${esc(c.name)}</b><small>${esc((al?'⚠ '+al:(c.pref&&c.pref.instructions)||'')).slice(0,80)}</small></div></div>`
   :`<div class="card"><label class="f"><span>Cliente</span><input type="search" id="cq" placeholder="Buscar por nombre o teléfono" oninput="filtC(this.value)" autocomplete="off"></label><div class="f" style="margin-bottom:0"><select name="cid" id="cid" aria-label="Cliente" onchange="cidT(this)"><option value="">Elige un cliente…</option><option value="__new">＋ Nuevo cliente</option>${[...S.clients].sort((a,b)=>a.name.localeCompare(b.name)).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></div>
-<div id="qc" hidden class="qc"><b class="serif" style="font-size:18px;display:block;margin:6px 0 8px">Datos del cliente nuevo</b>${inp('Nombre completo *','q_name','',{ac:'off',cap:'words'})}${inp('Teléfono / WhatsApp','q_phone','',{type:'tel',im:'tel',ac:'off'})}${multi('Alergias o sensibilidades','q_alg','',OPT.alg)}</div></div>`;
+<div id="qc" hidden class="qc"><b class="serif" style="font-size:18px;display:block;margin:6px 0 8px">Datos del cliente nuevo</b>${inp('Nombre completo *','q_name','',{ac:'off',cap:'words'})}${inp('Teléfono / WhatsApp','q_phone','',{type:'tel',im:'tel',ac:'off'})}${multi('Alergias o sensibilidades','q_alg','',OPT.alg)}</div></div>`}
+function visitForm(c,v,opt={}){const o=v||{dt:today(),svc:opt.svc||''};draft={before:o.before||'',after:o.after||'',extra:[...(o.extra||[])]};window._vc=c?c.id:'';window._vid=v?v.id:'';window._cita=v?'':(opt.cita||'');
+  window._fk={key:v?'v:edit:'+v.id:'v:new:'+(c?c.id:'')+(opt.cita?':'+opt.cita:''),kind:'visit'};
+  const ve=v&&S.ventas[v.id],ci=window._cita&&S.citas.find(x=>x.id===window._cita);
   return hd(`<a href="javascript:history.back()" class="mu back">‹ Atrás</a><b class="htitle">${v?'Editar visita':'Nueva visita'}</b><span style="width:56px"></span>`,'hform')+`<div class="fwrap">${banner()}<form id="vf" onsubmit="return saveV(event)" novalidate>
-${pick2}
+${ci?`<div class="card tip"><small>Visita de la cita de las <b>${hm(ci.t)}</b>. Al guardar, la cita se marca como atendida.</small></div>`:''}
+${clientPicker(c)}
 <p class="mu" style="margin:6px 2px 12px;font-size:13px">Atiende: <b style="color:var(--tx)">${esc(v?vName(v):S.me.nombre)}</b></p>
 ${sec(1,'Fotos','<div id="pv" class="full"></div>',1)}
 ${sec(2,'Servicio',inp('Fecha','dt',o.dt,{type:'date'})+sel('Servicio *','svc',o.svc,OPT.svc)+sel('Volver en','ret',o.ret,OPT.ret),1)}
-${sec(3,'Corte',sel('Cómo se cortó','cut',o.cut,OPT.cut)+sel('Largo','len',o.len,OPT.len)+ta('Notas para la próxima','cutNote',o.cutNote))}
-${sec(4,'Color',sel('Técnica / zona','color',o.color,OPT.color)+sel('Marca','brand',o.brand,OPT.brand)+inp('Fórmula (nivel / tono y proporción)','formula',o.formula,{ph:'Ej. 7.1 + 20 vol, 1:1'})+sel('Oxidante','dev',o.dev,OPT.dev)+sel('Tiempo de exposición','proc',o.proc,OPT.proc))}
-${sec(5,'Tratamiento y productos',sel('Tratamiento','treat',o.treat,OPT.treat)+ta('Productos usados o recomendados','prods',o.prods))}
-${sec(6,'Para la próxima cita',ta('Qué recordar para la próxima','next',o.next))}
+${sec(3,'Cobro',inp('Cobro del servicio (MXN) *','monto',ve?ve.monto:'',{type:'number',im:'decimal',ph:'0.00',step:'0.01',min:0})+sel('Forma de pago *','metodo',ve?ve.metodo:'efectivo',METODOS)+`<p class="mu full" style="margin:0 0 8px;font-size:12.5px">Solo tú y la administración ven este cobro. Si fue gratis, escribe 0.</p>`,1)}
+${sec(4,'Corte',sel('Cómo se cortó','cut',o.cut,OPT.cut)+sel('Largo','len',o.len,OPT.len)+ta('Notas para la próxima','cutNote',o.cutNote))}
+${sec(5,'Color',sel('Técnica / zona','color',o.color,OPT.color)+sel('Marca','brand',o.brand,OPT.brand)+inp('Fórmula (nivel / tono y proporción)','formula',o.formula,{ph:'Ej. 7.1 + 20 vol, 1:1'})+sel('Oxidante','dev',o.dev,OPT.dev)+sel('Tiempo de exposición','proc',o.proc,OPT.proc))}
+${sec(6,'Tratamiento y productos',sel('Tratamiento','treat',o.treat,OPT.treat)+ta('Productos usados o recomendados','prods',o.prods))}
+${sec(7,'Para la próxima cita',ta('Qué recordar para la próxima','next',o.next))}
 <div class="bar"><button class="btn f" type="submit">Guardar visita</button></div></form></div>`}
 async function saveV(e){e.preventDefault();const fd=fdata(e.target);if(!fd)return false;
   const cid=fd.cid||_vc;let c=S.clients.find(x=>x.id===cid),nc=null;
@@ -291,17 +299,26 @@ async function saveV(e){e.preventDefault();const fd=fdata(e.target);if(!fd)retur
   if(cid==='__new'){if(!fd.q_name){toast('Escribe el nombre del cliente nuevo');return false}if(!phoneOk(fd.q_phone)){toast('Revisa el teléfono: debe tener 10 dígitos');return false}}
   else if(!c){toast('Elige un cliente');return false}
   if(!fd.svc){toast('Elige el servicio realizado');return false}
+  const prevV=c&&c.visits.find(x=>x.id===_vid);
+  const montoTxt=String(fd.monto||'').trim().replace(',','.'),monto=montoTxt===''?null:Number(montoTxt);
+  if(montoTxt===''&&!prevV){toast('Escribe el cobro del servicio (si fue gratis, pon 0)');return false}
+  if(monto!==null&&(!isFinite(monto)||monto<0||monto>1e6)){toast('Revisa el cobro: debe ser un número de 0 en adelante');return false}
   if(!fd.dt)fd.dt=today();
-  const {cid:_x,q_name,q_phone,q_alg,...vf}=fd;
+  const {cid:_x,q_name,q_phone,q_alg,monto:_m,metodo,...vf}=fd;
   const btn=e.target.querySelector('button[type=submit]');btn.disabled=true;btn.textContent='Guardando…';busy(1,'Guardando visita…');
-  const old=c&&c.visits.find(x=>x.id===_vid),fresh=[];
+  const old=prevV,fresh=[];let savedNew=null;
   const U=async s=>{const r=await upd(s);if(r&&r!==s)fresh.push(r);return r};
   try{const B=await U(draft.before),A=await U(draft.after),X=[];for(const x of draft.extra)X.push(await U(x));
     if(cid==='__new'){nc={id:uid(),reg:today(),visits:[],email:'',name:q_name.trim(),phone:q_phone||'',bday:'',notes:'',avatar:'',hair:{},pref:{allergies:q_alg||'',instructions:''}};await saveClient(nc,true);S.clients.push(nc);c=nc}
     const r={...old,...vf,id:_vid||uid(),stylistId:old?old.stylistId:S.me.id,stylist:old?old.stylist:S.me.nombre,before:B,after:A,extra:X};
-    await saveVisit(c,r,!old);
+    await saveVisit(c,r,!old);if(!old)savedNew=r;
+    if(monto!==null){
+      try{const {error}=await SB.from('hairhistory_ventas').upsert({visita_id:r.id,monto,metodo:metodo||'efectivo'},{onConflict:'visita_id'});if(error)throw error}
+      catch(er){if(!old){try{await SB.from('hairhistory_visitas').delete().eq('id',r.id)}catch(x){}}throw new Error('no se pudo guardar el cobro ('+er.message+')')}
+      S.ventas[r.id]={vid:r.id,estId:r.stylistId,fecha:r.dt,svc:r.svc,monto,metodo:metodo||'efectivo'}}
     if(old){try{await rmPhotos(phs(old).filter(x=>!phs(r).includes(x)))}catch(err){}}
     if(old)c.visits[c.visits.indexOf(old)]=r;else c.visits.push(r);
+    if(_cita&&!old){try{await SB.from('hairhistory_citas').update({estado:'atendida',visita_id:r.id}).eq('id',_cita);const ci=S.citas.find(x=>x.id===_cita);if(ci){ci.estado='atendida';ci.visitaId=r.id}}catch(x){}}
     clearDraft();busy(0);toast(nc?'Cliente y visita guardados ✓':'Visita guardada ✓');lastC=c.id;tab='history';location.hash='#/client/'+c.id}
   catch(err){try{await rmPhotos(fresh)}catch(x){}
     if(nc){try{await SB.from('hairhistory_clientes').delete().eq('id',nc.id)}catch(x){}S.clients=S.clients.filter(x=>x.id!==nc.id)}
@@ -328,6 +345,163 @@ async function saveC(e){e.preventDefault();const f=fdata(e.target);if(!f)return 
   catch(err){busy(0);toast('No se pudo guardar: '+err.message)}
   return false}
 
+/* ---------- Utilidades de agenda y dinero ---------- */
+const MESES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const MES3=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const pad=n=>String(n).padStart(2,'0');
+const hm=t=>{let h=t.getHours();const m=t.getMinutes(),s=h<12?'am':'pm';h=h%12||12;return h+':'+pad(m)+' '+s};
+const money=n=>{n=Number(n)||0;const f=Math.abs(n-Math.round(n))<.005?0:2;return new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:f,maximumFractionDigits:f}).format(n)};
+const moneyK=n=>n>=1000?'$'+(Math.round(n/100)/10)+'k':'$'+Math.round(n);
+const fLong=s=>{const t=new Date(s+'T12:00').toLocaleDateString('es-MX',{weekday:'long',day:'numeric',month:'long'});return t.charAt(0).toUpperCase()+t.slice(1)};
+const cDay=c=>ld(c.t),cEnd=c=>new Date(c.t.getTime()+c.dur*6e4);
+const ESTADO={agendada:'Agendada',atendida:'Atendida',cancelada:'Cancelada',no_asistio:'No asistió'};
+const METODOS=[['efectivo','Efectivo'],['tarjeta','Tarjeta'],['transferencia','Transferencia']];
+const metodoL=k=>(METODOS.find(x=>x[0]===k)||[0,k])[1];
+const SLOTS=[];for(let h=7;h<=21;h++)for(const m of [0,30]){if(h===21&&m===30)continue;SLOTS.push([pad(h)+':'+pad(m),hm(new Date(2000,0,1,h,m))])}
+const DURS=[['30','30 min'],['45','45 min'],['60','1 hora'],['75','1 h 15 min'],['90','1 h 30 min'],['120','2 horas'],['150','2 h 30 min'],['180','3 horas'],['240','4 horas'],['300','5 horas']];
+const activeTeam=()=>S.team.filter(x=>x.activo);
+const avBtn=()=>`<a href="#/settings" aria-label="Ajustes"><div class="av" style="width:40px;height:40px;font-size:14px">${esc(ini(S.me.nombre))}</div></a>`;
+const cName=c=>{const k=S.clients.find(x=>x.id===c.cid);return k?k.name:'Cliente'};
+const canEditCita=c=>isAdmin()||c.estId===S.me.id||c.by===S.me.id;
+const estNom=c=>(tm(c.estId)||{}).nombre||c.estNom||'Sin asignar';
+
+/* ---------- Agenda ---------- */
+let AG={m:today().slice(0,7),d:today(),f:'all'};
+const citasF=()=>S.citas.filter(c=>AG.f==='all'||(AG.f==='me'?c.estId===S.me.id:c.estId===AG.f));
+function citaCard(c,showEst=true){const k=S.clients.find(x=>x.id===c.cid);
+  return `<a class="cita ${c.estado}" href="#/cita/${c.id}"><div class="ct"><b>${hm(c.t)}</b><small>${hm(cEnd(c))}</small></div><div class="cb"><b>${esc(cName(c))}</b><small>${esc(c.svc||'Sin servicio')}${showEst?' · '+esc(estNom(c)):''}</small></div><span class="pill ${c.estado}">${ESTADO[c.estado]}</span></a>`}
+function todayCitas(){const L=S.citas.filter(c=>cDay(c)===today()&&c.estado!=='cancelada'&&(isAdmin()||c.estId===S.me.id)).sort((a,b)=>a.t-b.t);
+  return '<h2>Citas de hoy</h2>'+(L.length?L.slice(0,6).map(c=>citaCard(c,isAdmin())).join('')+(L.length>6?`<a class="mu" href="#/agenda" style="display:block;margin:4px 2px 12px">Ver las ${L.length} citas</a>`:''):`<div class="card" style="text-align:center"><small>No hay citas hoy.</small><div style="margin-top:10px"><a class="btn sm" href="#/cita-new">＋ Agendar cita</a></div></div>`)}
+function agDay(d){AG.d=d;AG.m=d.slice(0,7);go(true).then(()=>{const e=$('#agday');if(e&&!isDesk())e.scrollIntoView({behavior:'smooth',block:'start'})})}
+function agMonth(n){const [Y,M]=AG.m.split('-').map(Number),t=new Date(Y,M-1+n,1);AG.m=t.getFullYear()+'-'+pad(t.getMonth()+1);AG.d=AG.m===today().slice(0,7)?today():AG.m+'-01';go(true)}
+function agToday(){AG.d=today();AG.m=AG.d.slice(0,7);go(true)}
+function agFlt(x){AG.f=x;go(true)}
+function calHTML(){const [Y,M]=AG.m.split('-').map(Number),dim=new Date(Y,M,0).getDate(),lead=(new Date(Y,M-1,1).getDay()+6)%7,by={};
+  citasF().filter(c=>c.estado!=='cancelada'&&cDay(c).startsWith(AG.m)).forEach(c=>{by[cDay(c)]=(by[cDay(c)]||0)+1});
+  const mx=Math.max(6,...Object.values(by));let cells='';
+  for(let i=0;i<lead;i++)cells+='<span class="cal-e"></span>';
+  for(let d=1;d<=dim;d++){const ds=AG.m+'-'+pad(d),n=by[ds]||0,lv=n?Math.min(4,Math.ceil(n/mx*4)):0;
+    cells+=`<button class="cal-d h${lv}${ds===AG.d?' sel':''}${ds===today()?' now':''}" onclick="agDay('${ds}')" aria-label="${fLong(ds)}: ${n} cita${n===1?'':'s'}"><span>${d}</span>${n?`<i>${n}</i>`:''}</button>`}
+  return `<div class="cal-h"><button class="btn o sm" onclick="agMonth(-1)" aria-label="Mes anterior">‹</button><b class="serif">${MESES[M-1].charAt(0).toUpperCase()+MESES[M-1].slice(1)} ${Y}</b><button class="btn o sm" onclick="agMonth(1)" aria-label="Mes siguiente">›</button></div>
+<div class="cal-w">${['L','M','M','J','V','S','D'].map(x=>`<span>${x}</span>`).join('')}</div><div class="cal-g">${cells}</div>
+<div class="cal-l"><small>Menos ocupado</small><i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i><small>Más ocupado</small></div>`}
+function dayHTML(){const L=citasF().filter(c=>cDay(c)===AG.d).sort((a,b)=>a.t-b.t),act=L.filter(c=>c.estado!=='cancelada'),h=Math.round(act.reduce((s,c)=>s+c.dur,0)/6)/10;
+  return `<div id="agday" class="agday-h"><h2 style="margin:0">${fLong(AG.d)}</h2><small>${act.length?act.length+' cita'+(act.length===1?'':'s')+' · '+h+' h ocupadas':'Sin citas'}</small></div>`+
+  (L.length?L.map(c=>citaCard(c,AG.f==='all'||AG.f!==S.me.id&&AG.f!=='me')).join(''):`<div class="card" style="text-align:center"><p class="mu" style="margin:0 0 10px">No hay citas este día.</p></div>`)+
+  `<a class="btn f" style="margin-top:6px" href="#/cita-new?d=${AG.d}">＋ Agendar cita este día</a>`}
+function agenda(){const chips=[['all','Todas'],['me','Mis citas'],...activeTeam().filter(x=>x.user_id!==S.me.id).map(x=>[x.user_id,x.nombre.split(' ')[0]])];
+  return hd(`<div class="top"><h1 style="margin:0">Agenda</h1><div style="display:flex;gap:10px;align-items:center"><a class="btn sm" href="#/cita-new?d=${AG.d}">＋ Cita</a>${avBtn()}</div></div>`,'hlist')+
+  `<div class="chips">${chips.map(x=>`<span class="chip ${AG.f===x[0]?'on':''}" onclick="agFlt('${x[0]}')">${esc(x[1])}</span>`).join('')}<span class="chip" onclick="agToday()">Hoy</span></div>
+<div class="agcols"><div class="card agcal">${calHTML()}</div><div class="agdayw">${dayHTML()}</div></div>`}
+
+function citaView(c){const can=canEditCita(c),k=S.clients.find(x=>x.id===c.cid);
+  return hd(`<a href="#/agenda" class="mu back" onclick="AG.d='${cDay(c)}';AG.m='${cDay(c).slice(0,7)}'">‹ Agenda</a>${can?`<a class="btn sm o" href="#/cita/${c.id}/edit">Editar</a>`:''}`,'hprof')+
+`<h1>${esc(cName(c))}</h1><p class="mu" style="margin:0 0 10px">${fLong(cDay(c))} · ${hm(c.t)} – ${hm(cEnd(c))}</p><span class="pill ${c.estado}">${ESTADO[c.estado]}</span>
+<div class="card" style="margin-top:14px">${rows({Servicio:c.svc,Estilista:estNom(c),Duración:(DURS.find(x=>x[0]===String(c.dur))||[0,c.dur+' min'])[1],'Agendó':(tm(c.by)||{}).nombre,Notas:c.notas})}</div>
+${k?`<a class="li" href="#/client/${k.id}">${av(k)}<div><b>${esc(k.name)}</b><small>Ver perfil del cliente</small></div><span class="mu">›</span></a>`:''}
+${can&&c.estado==='agendada'?`<a class="btn f" style="margin-top:6px" href="#/new/${c.cid}?cita=${c.id}">Iniciar visita</a><div class="two"><button class="btn o" onclick="citaEstado('${c.id}','no_asistio')">No asistió</button><button class="btn o" onclick="citaEstado('${c.id}','cancelada')">Cancelar cita</button></div>`:''}
+${can&&(c.estado==='cancelada'||c.estado==='no_asistio')?`<button class="btn f" style="margin-top:6px" onclick="citaEstado('${c.id}','agendada')">Reactivar cita</button>`:''}
+${c.visitaId&&k&&k.visits.some(v=>v.id===c.visitaId)?`<a class="btn o f" style="margin-top:10px" href="#/visit/${c.cid}/${c.visitaId}">Ver la visita</a>`:''}
+${can?`<button class="btn dng f" style="margin-top:10px" onclick="delCita('${c.id}')">Eliminar cita</button>`:`<p class="mu" style="text-align:center;font-size:13px;margin-top:14px">Solo ${esc(estNom(c))}, quien la agendó o la administradora pueden cambiarla.</p>`}`}
+async function citaEstado(id,estado){const c=S.citas.find(x=>x.id===id);if(!c)return;
+  if(estado==='cancelada'&&!confirm('¿Cancelar esta cita?'))return;
+  busy(1,'Guardando…');
+  try{const {data,error}=await SB.from('hairhistory_citas').update({estado}).eq('id',id).select('id');if(error)throw error;if(!data||!data.length)throw new Error('No tienes permiso para cambiar esta cita');
+    c.estado=estado;busy(0);toast(estado==='agendada'?'Cita reactivada':estado==='cancelada'?'Cita cancelada':'Marcada como no asistió');go(true)}
+  catch(e){busy(0);toast('No se pudo guardar: '+e.message)}}
+async function delCita(id){const c=S.citas.find(x=>x.id===id);if(!c||!confirm('¿Eliminar esta cita? No se puede deshacer.'))return;busy(1,'Eliminando…');
+  try{const {data,error}=await SB.from('hairhistory_citas').delete().eq('id',id).select('id');if(error)throw error;if(!data||!data.length)throw new Error('No tienes permiso para eliminar esta cita');
+    S.citas=S.citas.filter(x=>x.id!==id);busy(0);toast('Cita eliminada');AG.d=cDay(c);AG.m=AG.d.slice(0,7);location.hash='#/agenda'}
+  catch(e){busy(0);toast('No se pudo eliminar: '+e.message)}}
+
+function citaForm(c,opt={}){const k=c?S.clients.find(x=>x.id===c.cid):(opt.cid?S.clients.find(x=>x.id===opt.cid):null);
+  window._ci=c?c.id:'';window._cc2=k?k.id:'';window._fk={key:c?'ci:edit:'+c.id:'ci:new:'+(k?k.id:''),kind:'cita'};
+  const dt=c?cDay(c):(opt.d&&/^\d{4}-\d\d-\d\d$/.test(opt.d)?opt.d:(AG.d||today())),hr=c?pad(c.t.getHours())+':'+pad(c.t.getMinutes()):'',est=c?c.estId||'':S.me.id;
+  const team=activeTeam().map(x=>[x.user_id,x.nombre+(x.user_id===S.me.id?' (yo)':'')]);
+  return hd(`<a href="javascript:history.back()" class="mu back">‹ Atrás</a><b class="htitle">${c?'Editar cita':'Nueva cita'}</b><span style="width:56px"></span>`,'hform')+`<div class="fwrap">${banner()}<form id="cif" onsubmit="return saveCita(event)" novalidate>
+${clientPicker(k)}
+<div class="card" style="margin-top:12px"><div class="fg2">${sel('Estilista *','est',est,team)+inp('Fecha *','dt',dt,{type:'date'})+sel('Hora de inicio *','hr',hr,SLOTS)+sel('Duración *','dur',c?String(c.dur):'60',DURS)+sel('Servicio *','svc',c?c.svc:'',OPT.svc,{full:1})+ta('Notas (opcional)','notas',c?c.notas:'')}</div></div>
+<div class="bar"><button class="btn f" type="submit">${c?'Guardar cambios':'Agendar cita'}</button></div></form></div>`}
+async function saveCita(e){e.preventDefault();const fd=fdata(e.target);if(!fd)return false;
+  const cid=fd.cid||_cc2;if(!cid){toast('Elige un cliente o crea uno nuevo');return false}
+  if(cid==='__new'){if(!fd.q_name){toast('Escribe el nombre del cliente nuevo');return false}if(!phoneOk(fd.q_phone)){toast('Revisa el teléfono: debe tener 10 dígitos');return false}}
+  if(!fd.est){toast('Elige la estilista');return false}if(!fd.dt){toast('Elige la fecha');return false}if(!fd.hr){toast('Elige la hora');return false}if(!fd.svc){toast('Elige el servicio');return false}
+  const [Y,M,D]=fd.dt.split('-').map(Number),[H,Mi]=fd.hr.split(':').map(Number),t=new Date(Y,M-1,D,H,Mi),dur=parseInt(fd.dur||'60',10),end=new Date(t.getTime()+dur*6e4);
+  const clash=S.citas.find(x=>x.id!==_ci&&x.estId===fd.est&&x.estado!=='cancelada'&&x.t<end&&cEnd(x)>t);
+  if(clash&&!confirm(`${(tm(fd.est)||{}).nombre||'La estilista'} ya tiene una cita de ${hm(clash.t)} a ${hm(cEnd(clash))} (${cName(clash)}). ¿Agendar de todas formas?`))return false;
+  const btn=e.target.querySelector('button[type=submit]');btn.disabled=true;busy(1,'Guardando cita…');let nc=null;
+  try{let c=S.clients.find(x=>x.id===cid);
+    if(cid==='__new'){nc={id:uid(),reg:today(),visits:[],email:'',name:fd.q_name.trim(),phone:fd.q_phone||'',bday:'',notes:'',avatar:'',hair:{},pref:{allergies:fd.q_alg||'',instructions:''}};await saveClient(nc,true);S.clients.push(nc);c=nc}
+    const row={estilista_id:fd.est,inicio:t.toISOString(),duracion_min:dur,servicio:fd.svc,notas:fd.notas||''};
+    if(_ci){const {data,error}=await SB.from('hairhistory_citas').update({...row,estado:'agendada'}).eq('id',_ci).select('id');if(error)throw error;if(!data||!data.length)throw new Error('No tienes permiso para editar esta cita')}
+    else{const {error}=await SB.from('hairhistory_citas').insert({id:uid(),cliente_id:c.id,...row});if(error)throw error}
+    await loadCitas();clearDraft();busy(0);toast(nc?'Cliente y cita guardados ✓':'Cita guardada ✓');AG.d=fd.dt;AG.m=fd.dt.slice(0,7);location.hash='#/agenda'}
+  catch(err){if(nc){try{await SB.from('hairhistory_clientes').delete().eq('id',nc.id)}catch(x){}S.clients=S.clients.filter(x=>x.id!==nc.id)}busy(0);btn.disabled=false;toast('No se pudo guardar: '+err.message)}
+  return false}
+
+/* ---------- Ventas ---------- */
+let SV={per:'month',anchor:today(),st:'all'};
+const PERS=[['day','Día'],['week','Semana'],['month','Mes'],['year','Año']];
+function pRange(per,an){const d0=new Date(an+'T12:00');
+  if(per==='day')return [an,an];
+  if(per==='week'){const s=new Date(d0);s.setDate(d0.getDate()-((d0.getDay()+6)%7));const e=new Date(s);e.setDate(s.getDate()+6);return [ld(s),ld(e)]}
+  if(per==='month')return [an.slice(0,7)+'-01',ld(new Date(d0.getFullYear(),d0.getMonth()+1,0))];
+  return [d0.getFullYear()+'-01-01',d0.getFullYear()+'-12-31']}
+function pShift(per,an,n){const d0=new Date(an+'T12:00');
+  if(per==='day')d0.setDate(d0.getDate()+n);else if(per==='week')d0.setDate(d0.getDate()+7*n);
+  else if(per==='month'){d0.setDate(1);d0.setMonth(d0.getMonth()+n)}else{d0.setDate(1);d0.setFullYear(d0.getFullYear()+n)}return ld(d0)}
+function pLabel(per,an){const [a,b]=pRange(per,an),A=new Date(a+'T12:00'),B=new Date(b+'T12:00');
+  if(per==='day')return fLong(an);
+  if(per==='week')return `${A.getDate()} ${MES3[A.getMonth()]} – ${B.getDate()} ${MES3[B.getMonth()]} ${B.getFullYear()}`;
+  if(per==='month')return MESES[A.getMonth()].charAt(0).toUpperCase()+MESES[A.getMonth()].slice(1)+' '+A.getFullYear();
+  return String(A.getFullYear())}
+function svPer(p){SV.per=p;go(true)}
+function svMove(n){SV.anchor=pShift(SV.per,SV.anchor,n);go(true)}
+function svNow(){SV.anchor=today();go(true)}
+function svSt(v){SV.st=v;go(true)}
+const sumM=L=>L.reduce((s,v)=>s+v.monto,0);
+function groupM(L,keyF){const m={};L.forEach(v=>{const k=keyF(v)||'—';(m[k]=m[k]||{k,t:0,n:0});m[k].t+=v.monto;m[k].n++});return Object.values(m).sort((a,b)=>b.t-a.t)}
+function barList(items,total,fmtK){return items.length?items.map(x=>`<div class="bl"><div class="bl-h"><b>${esc(fmtK?fmtK(x.k):x.k)}</b><span>${money(x.t)}<small> · ${x.n} servicio${x.n===1?'':'s'}</small></span></div><div class="bl-b"><i style="width:${total?Math.max(2,x.t/total*100):0}%"></i></div></div>`).join(''):'<p class="mu" style="margin:6px 0 0">Sin ventas en este periodo.</p>'}
+function barsHTML(per,a,b,L){const keys=[];
+  if(per==='year')for(let m=1;m<=12;m++)keys.push(a.slice(0,4)+'-'+pad(m));
+  else for(let x=new Date(a+'T12:00'),e=new Date(b+'T12:00');x<=e;x.setDate(x.getDate()+1))keys.push(ld(x));
+  const m={};L.forEach(v=>{const k=per==='year'?v.fecha.slice(0,7):v.fecha;m[k]=(m[k]||0)+v.monto});
+  const mx=Math.max(1,...keys.map(k=>m[k]||0)),nowK=per==='year'?today().slice(0,7):today();
+  return `<div class="bars n${keys.length}">${keys.map((k,i)=>{const v=m[k]||0,dd=new Date((per==='year'?k+'-01':k)+'T12:00');
+    const lbl=per==='year'?MES3[dd.getMonth()]:per==='week'?['L','M','M','J','V','S','D'][i]:(i===0||(i+1)%5===0?dd.getDate():'');
+    return `<div class="bc${k===nowK?' now':''}" title="${per==='year'?MESES[dd.getMonth()]:fLong(k)}: ${money(v)}"><em>${v&&keys.length<=12?moneyK(v):''}</em><i style="height:${v?Math.max(3,v/mx*100):0}%"></i><span>${lbl}</span></div>`}).join('')}</div>`}
+function salesRows(){const adm=isAdmin();return Object.values(S.ventas).filter(v=>adm?(SV.st==='all'||v.estId===SV.st):v.estId===S.me.id)}
+function sales(){const adm=isAdmin(),[a,b]=pRange(SV.per,SV.anchor),[pa,pb]=pRange(SV.per,pShift(SV.per,SV.anchor,-1));
+  const all=salesRows(),cur=all.filter(v=>v.fecha>=a&&v.fecha<=b),prv=all.filter(v=>v.fecha>=pa&&v.fecha<=pb),tot=sumM(cur),n=cur.length,pt=sumM(prv);
+  const dl=pt>0?Math.round((tot-pt)/pt*100):null,prevName={day:'ayer',week:'la semana pasada',month:'el mes pasado',year:'el año pasado'}[SV.per];
+  const vmap={};S.clients.forEach(c=>c.visits.forEach(v=>{vmap[v.id]={c,v}}));
+  const mineOnly=!adm||SV.st!=='all'; // sin visitas cobradas
+  const sinCobro=S.clients.flatMap(c=>c.visits.filter(v=>v.dt>=a&&v.dt<=b&&!S.ventas[v.id]&&(adm?(SV.st==='all'||v.stylistId===SV.st):v.stylistId===S.me.id)).map(v=>({c,v}))).sort((x,y)=>y.v.dt.localeCompare(x.v.dt));
+  const byEst=adm&&SV.st==='all'?(()=>{const g=groupM(cur,v=>v.estId||'x');const have=new Set(g.map(x=>x.k));activeTeam().forEach(t=>{if(!have.has(t.user_id))g.push({k:t.user_id,t:0,n:0})});return g})():[];
+  const list=[...cur].sort((x,y)=>y.fecha.localeCompare(x.fecha)).slice(0,40);
+  const stOpts=[['all','Todo el salón'],...S.team.map(t=>[t.user_id,t.nombre])];
+  return hd(`<div class="top"><h1 style="margin:0">${adm?'Ventas':'Mis ventas'}</h1>${avBtn()}</div>`,'hlist')+
+`<p class="mu" style="margin:6px 0 12px">${adm?'Lo que entra al salón. Solo la administración ve esta pantalla completa.':'Lo que has generado tú. Nadie más ve estos números.'}</p>
+<div class="chips">${PERS.map(x=>`<span class="chip ${SV.per===x[0]?'on':''}" onclick="svPer('${x[0]}')">${x[1]}</span>`).join('')}</div>
+<div class="sv-nav"><button class="btn o sm" onclick="svMove(-1)" aria-label="Anterior">‹</button><b class="serif">${esc(pLabel(SV.per,SV.anchor))}</b><button class="btn o sm" onclick="svMove(1)" aria-label="Siguiente">›</button><button class="btn o sm" onclick="svNow()">Hoy</button></div>
+${adm?`<label class="f" style="margin:10px 0 0"><span>Ver</span><select onchange="svSt(this.value)">${stOpts.map(x=>`<option value="${x[0]}"${SV.st===x[0]?' selected':''}>${esc(x[1])}</option>`).join('')}</select></label>`:''}
+<div class="grid sv-k" style="margin-top:14px"><div class="card stat"><small>Ingresos</small><b>${money(tot)}</b>${dl==null?`<small style="display:block;font-size:11.5px">Sin cobros ${prevName.replace(/^el /,'en el ').replace(/^la /,'en la ').replace(/^ayer/,'ayer')}</small>`:`<small style="display:block;font-size:11.5px;color:${dl>=0?'var(--gr)':'var(--dg)'}">${dl>=0?'▲':'▼'} ${Math.abs(dl)}% vs. ${prevName}</small>`}</div>
+<div class="card stat"><small>Servicios cobrados</small><b>${n}</b></div><div class="card stat"><small>Ticket promedio</small><b>${n?money(tot/n):'—'}</b></div><div class="card stat"><small>Periodo anterior</small><b>${money(pt)}</b></div></div>
+${SV.per!=='day'?`<div class="card"><b>${SV.per==='year'?'Ingresos por mes':'Ingresos por día'}</b>${barsHTML(SV.per,a,b,cur)}</div>`:''}
+<div class="cols"><div>
+${byEst.length?`<div class="card"><b>Por estilista</b><div style="margin-top:8px">${barList(byEst,tot,k=>(tm(k)||{}).nombre||'Sin asignar')}</div></div>`:''}
+<div class="card"><b>Por servicio</b><div style="margin-top:8px">${barList(groupM(cur,v=>v.svc).slice(0,8),tot)}</div></div>
+${adm?`<div class="card"><b>Por forma de pago</b><div style="margin-top:8px">${barList(groupM(cur,v=>v.metodo),tot,metodoL)}</div></div>`:''}
+</div><div>
+${sinCobro.length?`<div class="card warn"><b>Visitas sin cobro registrado (${sinCobro.length})</b><small style="display:block;margin-bottom:6px">Ábrelas y agrega el cobro para que cuenten aquí.</small>${sinCobro.slice(0,5).map(({c,v})=>`<a class="li" style="box-shadow:none" href="#/visit/${c.id}/${v.id}${(v.stylistId===S.me.id||adm)?'/edit':''}">${av(c,36)}<div><b>${esc(c.name)}</b><small>${fmt(v.dt)} · ${esc(v.svc)}${adm?' · '+esc(vName(v)):''}</small></div><span class="mu">›</span></a>`).join('')}</div>`:''}
+<div class="card"><b>Movimientos</b>${list.length?list.map(v=>{const z=vmap[v.vid];return `<a class="mv" href="${z?`#/visit/${z.c.id}/${v.vid}`:'#/sales'}"><div><b>${esc(z?z.c.name:'Cliente')}</b><small>${fmt(v.fecha)} · ${esc(v.svc||'')}${adm?' · '+esc((tm(v.estId)||{}).nombre||''):''}</small></div><span>${money(v.monto)}</span></a>`}).join(''):'<p class="mu" style="margin:6px 0 0">Sin ventas en este periodo.</p>'}</div>
+${adm&&cur.length?`<button class="btn o f" onclick="exportCSV()">Descargar este periodo (CSV)</button>`:''}
+</div></div>`}
+function exportCSV(){const [a,b]=pRange(SV.per,SV.anchor),vmap={};S.clients.forEach(c=>c.visits.forEach(v=>{vmap[v.id]={c,v}}));
+  const q2=s=>'"'+String(s??'').replace(/"/g,'""')+'"',L=salesRows().filter(v=>v.fecha>=a&&v.fecha<=b).sort((x,y)=>x.fecha.localeCompare(y.fecha));
+  const csv='﻿'+['Fecha,Cliente,Servicio,Estilista,Forma de pago,Monto',...L.map(v=>[v.fecha,q2(vmap[v.vid]?vmap[v.vid].c.name:''),q2(v.svc),q2((tm(v.estId)||{}).nombre||''),metodoL(v.metodo),v.monto.toFixed(2)].join(','))].join('\n');
+  const u=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})),el=document.createElement('a');el.href=u;el.download=`ventas-${a}-a-${b}.csv`;document.body.appendChild(el);el.click();el.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)}
+
 /* ---------- Ajustes, cuenta y equipo ---------- */
 function settings(){const me=S.me,adm=isAdmin();
   const equipo=adm?`<div class="card"><b>Equipo</b><small style="display:block;margin-bottom:6px">Todas ven los mismos clientes. Cada visita queda a nombre de quien la registra.</small>${S.equipo.map(m=>`<div class="li" style="box-shadow:none;margin:8px 0 0"><div class="av" style="width:40px;height:40px">${esc(ini(m.nombre))}</div><div><b>${esc(m.nombre)}${m.user_id===me.id?' (tú)':''}</b><small>${esc(m.email||'')} · ${m.rol==='admin'?'Administradora':'Estilista'}${m.activo?'':' · Desactivada'}</small></div>${m.user_id===me.id?'':`<button class="btn o sm" onclick="setActivo('${m.user_id}',${!m.activo})">${m.activo?'Desactivar':'Activar'}</button>`}</div>`).join('')}
@@ -338,7 +512,6 @@ function settings(){const me=S.me,adm=isAdmin();
 <form onsubmit="return saveMyName(event)" style="margin-top:10px">${inp('Mi nombre (así te verá el equipo)','nombre',me.nombre,{cap:'words'})}<button class="btn o f" type="submit">Guardar nombre</button></form>
 <form onsubmit="return savePass(event)" style="margin-top:14px">${inp('Nueva contraseña (mínimo 8 caracteres)','pass','',{type:'password',ac:'new-password'})}<button class="btn o f" type="submit">Cambiar contraseña</button></form></div>
 ${equipo}
-<div class="card"><label class="row" style="align-items:center;padding:0"><span>Mostrar precios en las visitas</span><input type="checkbox" style="width:24px;min-height:24px" ${prefs.showPrice?'checked':''} onchange="prefs.showPrice=this.checked;savePrefs()"></label></div>
 <div class="card"><b>Instalar Hair History</b><p class="mu" style="margin:6px 0 10px">Agrégala a tu pantalla de inicio para abrirla como una app, en pantalla completa.</p>
 <p><b>iPhone</b><br>1. Abre este sitio en Safari.<br>2. Toca el ícono de Compartir.<br>3. Elige “Agregar a pantalla de inicio”.<br>4. Confirma.</p><p><b>Android</b><br>1. Abre este sitio en Chrome.<br>2. Abre el menú del navegador.<br>3. Elige “Instalar app” o “Agregar a pantalla de inicio”.</p>
 ${dp?'<button class="btn f" onclick="dp.prompt()">Instalar app</button>':'<small>Tu navegador decide cuándo ofrecer la instalación.</small>'}</div>
@@ -361,22 +534,30 @@ async function setActivo(id,on){busy(1,'Guardando…');const {error}=await SB.rp
   if(error){busy(0);toast(error.message);return}try{await loadTeam();await loadEquipo()}catch(x){}busy(0);toast(on?'Estilista activada':'Estilista desactivada');go(true)}
 
 /* ---------- Zona de pruebas (solo administradora) ---------- */
-function demoRows(){const cl=[],vi=[];seed2().forEach(c=>{const nid=uid(),{visits,id,...rest}=c;cl.push({id:nid,datos:rest});visits.forEach(v=>{const {id:vid,dt,...vr}=v;vi.push({id:uid(),cliente_id:nid,fecha:dt,datos:vr})})});return {cl,vi}}
-async function loadDemo(){if(!confirm('¿Agregar 8 clientes de ejemplo? Quedarán registrados a tu nombre.'))return;busy(1,'Cargando ejemplos…');
-  try{const {cl,vi}=demoRows();let r=await SB.from('hairhistory_clientes').insert(cl);if(r.error)throw r.error;r=await SB.from('hairhistory_visitas').insert(vi);if(r.error)throw r.error;await loadData();busy(0);toast('Clientes de ejemplo agregados');go(true)}
+const DEMO_PRICE=[[/keratina/i,1800],[/balayage/i,2600],[/luces|mechas/i,2200],[/cobertura|tinte|ra[ií]z/i,950],[/matiz|gloss/i,700],[/tratamiento|hidrat|nutri|repar/i,600],[/peinado|secado|fleco/i,450],[/corte|bob|pixie/i,380]];
+const demoPrice=s=>(DEMO_PRICE.find(x=>x[0].test(s||''))||[0,500])[1]+[0,50,100,-50][Math.floor(Math.random()*4)];
+function demoRows(){const cl=[],vi=[],vt=[],ids=[];seed2().forEach(c=>{const nid=uid(),{visits,id,...rest}=c;ids.push(nid);cl.push({id:nid,datos:rest});visits.forEach(v=>{const {id:vid,dt,...vr}=v,nv=uid();vi.push({id:nv,cliente_id:nid,fecha:dt,datos:vr});vt.push({visita_id:nv,monto:demoPrice(vr.svc),metodo:['efectivo','tarjeta','transferencia','tarjeta'][Math.floor(Math.random()*4)]})})});
+  const team=activeTeam(),offs=[0,0,0,1,1,2,3,3,3,3,3,3,4,6,6,7,8,8,10,10,10,10,10,10,10,13,14,14],cnt={},svc=['Corte','Tinte (color completo)','Balayage','Matiz / gloss','Tratamiento','Retoque de raíz'],ci=[];
+  offs.forEach((o,i)=>{const n=cnt[o]=cnt[o]||0;cnt[o]++;const es=team[n%team.length],t=new Date();t.setDate(t.getDate()+o);t.setHours(9,0,0,0);t.setMinutes(Math.floor(n/team.length)*90);
+    ci.push({id:uid(),cliente_id:ids[i%ids.length],estilista_id:es.user_id,inicio:t.toISOString(),duracion_min:[45,60,90,60][i%4],servicio:svc[i%6],notas:''})});
+  return {cl,vi,vt,ci}}
+async function loadDemo(){if(!confirm('¿Agregar 8 clientes de ejemplo con visitas, cobros y citas? Quedarán registrados a tu nombre.'))return;busy(1,'Cargando ejemplos…');
+  try{const {cl,vi,vt,ci}=demoRows();let r=await SB.from('hairhistory_clientes').insert(cl);if(r.error)throw r.error;r=await SB.from('hairhistory_visitas').insert(vi);if(r.error)throw r.error;
+    r=await SB.from('hairhistory_ventas').insert(vt);if(r.error)throw r.error;r=await SB.from('hairhistory_citas').insert(ci);if(r.error)throw r.error;
+    await loadData();await loadCitas();await loadVentas();busy(0);toast('Ejemplos agregados');go(true)}
   catch(e){busy(0);toast('No se pudo cargar: '+e.message)}}
-async function wipeAll(){const t=prompt('Esto borra TODOS los clientes, visitas y fotos del salón y no se puede deshacer.\n\nEscribe BORRAR para confirmar:');if((t||'').trim().toUpperCase()!=='BORRAR')return;
+async function wipeAll(){const t=prompt('Esto borra TODOS los clientes, visitas, citas, cobros y fotos del salón y no se puede deshacer.\n\nEscribe BORRAR para confirmar:');if((t||'').trim().toUpperCase()!=='BORRAR')return;
   busy(1,'Borrando…');
   try{const photos=S.clients.flatMap(c=>c.visits.flatMap(phs));const {error}=await SB.from('hairhistory_clientes').delete().neq('id','').select('id');if(error)throw error;
-    S.clients=[];let warn='';try{await rmPhotos(photos)}catch(e){warn=' (algunas fotos no se pudieron borrar del almacenamiento)'}
+    S.clients=[];S.citas=[];S.ventas={};let warn='';try{await rmPhotos(photos)}catch(e){warn=' (algunas fotos no se pudieron borrar del almacenamiento)'}
     busy(0);toast('Clientes eliminados'+warn);go(true)}
   catch(e){busy(0);toast('No se pudo borrar: '+e.message)}}
 
 /* ---------- Navegación ---------- */
 const nf=()=>hd('<a href="#/home" class="mu back">‹ Inicio</a>')+`<h1>No encontrado</h1><p class="mu">Esa página ya no existe.</p><a class="btn" href="#/home">Volver al inicio</a>`;
-async function go(keep){if(!window._in)return;const [p,a,b,c]=location.hash.slice(2).split('/'),C=id=>S.clients.find(x=>x.id===id);
+async function go(keep){if(!window._in)return;const [path0,qs]=location.hash.slice(2).split('?'),[p,a,b,c]=path0.split('/'),Q=new URLSearchParams(qs||''),C=id=>S.clients.find(x=>x.id===id);
   window._fk=null;clearTimeout(_dt);$('#toast').style.display='none';$('#lb').style.display='none';
-  const desk=isDesk(),isForm=p==='new'||p==='new-client'||(p==='client'&&b==='edit')||(p==='visit'&&c==='edit');
+  const desk=isDesk(),isForm=p==='new'||p==='new-client'||p==='cita-new'||(p==='cita'&&b==='edit')||(p==='client'&&b==='edit')||(p==='visit'&&c==='edit');
   if(!['clients','client','visit'].includes(p)){q='';flt='all'}
   const cc=(p==='client'||p==='visit'||p==='new')?a:'';if(cc&&cc!==lastC){tab='profile';lastC=cc}
   CUR=(p==='client'||p==='visit')?a:'';
@@ -386,13 +567,13 @@ async function go(keep){if(!window._in)return;const [p,a,b,c]=location.hash.slic
   if(p==='clients')h=desk?mdWrap(emptyDetail()):clients();
   else if(p==='client'){const c0=C(a),d0=c0?(b==='edit'?clientForm(c0):profile(c0)):nf();h=desk?mdWrap(d0):d0}
   else if(p==='new-client')h=clientForm();
-  else if(p==='new')h=visitForm(C(a));
+  else if(p==='new'){const ci0=S.citas.find(x=>x.id===Q.get('cita'));h=visitForm(C(a),null,{cita:ci0?ci0.id:'',svc:ci0?ci0.svc:''})}
   else if(p==='visit'){const c0=C(a),v=c0&&c0.visits.find(x=>x.id===b);h=v?(c==='edit'&&canEditVisit(v)?visitForm(c0,v):(desk?mdWrap(visit(c0,v)):visit(c0,v))):nf()}
-  else if(p==='settings')h=settings();else h=home();
+  else if(p==='agenda')h=agenda();else if(p==='cita'){const ci=S.citas.find(x=>x.id===a);h=ci?(b==='edit'&&canEditCita(ci)?citaForm(ci):citaView(ci)):nf()}else if(p==='cita-new')h=citaForm(null,{cid:a,d:Q.get('d')});else if(p==='sales')h=sales();else if(p==='settings')h=settings();else h=home();
   document.body.classList.toggle('formmode',isForm);
   $('#v').innerHTML=h;const m1=$('#mdl');if(m1&&(keep||m0))m1.scrollTop=sc;
   if(!keep)scrollTo(0,0);
-  const n={clients:'clients','client':'clients','new-client':'clients',visit:'clients',new:'new',settings:'settings'}[p]||'home';document.querySelectorAll('nav a').forEach(x=>x.classList.toggle('on',x.id==='n-'+n));
+  const n={clients:'clients','client':'clients','new-client':'clients',visit:'clients',new:'new',settings:'settings',agenda:'agenda',cita:'agenda','cita-new':'agenda',sales:'sales'}[p]||'home';document.querySelectorAll('nav a').forEach(x=>x.classList.toggle('on',x.id==='n-'+n));
   try{if(location.hash.length>2)localStorage.setItem('hh_last',location.hash)}catch(e){}
   afterForm()}
 addEventListener('hashchange',()=>go());addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e});
@@ -407,8 +588,8 @@ document.addEventListener('visibilitychange',async()=>{
   if(document.visibilityState==='hidden'){clearTimeout(_dt);saveDraft();return}
   if(!window._in||Date.now()-lastLoad<60000)return;
   const h=location.hash,p=h.slice(2).split('/')[0],ae=document.activeElement;
-  if(!['','home','clients','client','visit'].includes(p)||/\/edit$/.test(h)||(ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName)))return;
-  try{await loadTeam();await loadData();go(true)}catch(e){}});
+  if(!['','home','clients','client','visit','agenda','cita','sales'].includes(p)||/\/edit$/.test(h)||(ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName)))return;
+  try{await loadTeam();await loadData();await loadCitas();await loadVentas();go(true)}catch(e){}});
 
 /* ---------- Inicio de sesión y arranque ---------- */
 const navOn=on=>document.body.classList.toggle('noav',!on);
@@ -425,7 +606,7 @@ async function boot(){busy(1,'Abriendo tu salón…');
     if(!st){busy(0);return stopView('Aún no tienes acceso','Tu cuenta todavía no está dada de alta en ningún salón. Pídele a la administradora que te agregue con este correo: <b>'+esc(session.user.email)+'</b>.')}
     if(!st.activo){busy(0);return stopView('Cuenta desactivada','La administradora desactivó tu acceso. Si crees que es un error, habla con ella.')}
     S.me={id:st.user_id,nombre:st.nombre,rol:st.rol,salonId:st.salon_id,email:session.user.email};
-    const [sr]=await Promise.all([SB.from('hairhistory_salones').select('id,nombre').eq('id',st.salon_id).maybeSingle(),loadTeam(),loadData()]);if(sr.error)throw sr.error;
+    const [sr]=await Promise.all([SB.from('hairhistory_salones').select('id,nombre').eq('id',st.salon_id).maybeSingle(),loadTeam(),loadData(),loadCitas(),loadVentas()]);if(sr.error)throw sr.error;AG.f=st.rol==='admin'?'all':'me';
     S.salon=sr.data||{id:st.salon_id,nombre:'Mi estética'};
     fillNav();navOn(true);
     try{const l=localStorage.getItem('hh_last');if((!location.hash||location.hash==='#/')&&l&&l!=='#/home')location.hash=l}catch(e){}
