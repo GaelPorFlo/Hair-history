@@ -47,6 +47,7 @@ nav a.add i{width:58px;height:58px;line-height:56px;margin:-26px auto 2px;border
 <div id="app"><main id="v"></main></div>
 <nav><a href="#/home" id="n-home"><i>⌂</i>Home</a><a href="#/clients" id="n-clients"><i>☺</i>Clients</a><a href="#/new" id="n-new" class="add"><i>+</i>Add Record</a><a href="#/settings" id="n-settings"><i>⚙</i>Settings</a></nav>
 <div id="lb" onclick="this.style.display='none'"><img id="lbi"><p id="lbc"></p></div><div id="toast"></div>
+<script src="supabase.js"></script>
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const KEY='hair_history_v1',d=n=>{const t=new Date();t.setDate(t.getDate()-n);return t.toISOString().slice(0,10)},today=()=>d(0);
@@ -88,8 +89,8 @@ mk('c8','Paola Mendoza','+52 442 902 4471',8,3,'bob','#8d8a88',H('Straight','Dar
 V(7,'Gray blending + Cut',{cut:'Soft bob',len:'Chin',layers:'Soft',color:'Gray blending',brand:'Schwarzkopf',formula:'Igora Vibrance 5-0 + 6-1',dev:'Demi 1.9%',proc:'25 min',dur:'2h',price:'$1,600 MXN',feedback:'Very happy with the silver blend'},['bob','#4a3b33'],['bob','#8d8a88'],3)])]}
 let S,tab='profile',q='',sortBy='az',flt='all',dp=null,draft={},dAv='';
 const load=()=>{try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.clients)return s}catch(e){}return null};
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch(e){toast('Storage is full — try removing some photos');return false}};
-S=load()||{salon:'Maison Rosé Salon',stylist:ST,avatar:'',showPrice:true,tip:true,clients:seed()};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({...S,clients:[]}))}catch(e){}sync();return true};
+S=load()||{salon:'Maison Rosé Salon',stylist:ST,avatar:'',showPrice:true,tip:true,clients:[]};
 function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(t._t);t._t=setTimeout(()=>t.style.display='none',2400)}
 function zoom(s,c){$('#lbi').src=s;$('#lbc').textContent=c||'';$('#lb').style.display='flex'}
 const vs=c=>[...c.visits].sort((a,b)=>b.dt.localeCompare(a.dt)),last=c=>vs(c)[0],lastOf=(c,k)=>vs(c).find(v=>v[k]);
@@ -181,13 +182,23 @@ function settings(){return `<h1>Settings</h1>
 <p><b>iPhone</b><br>1. Open this site in Safari.<br>2. Tap the Share icon.<br>3. Select “Add to Home Screen”.<br>4. Confirm.</p><p><b>Android</b><br>1. Open this site in Chrome.<br>2. Open the browser menu.<br>3. Select “Install app” or “Add to Home Screen”.</p>
 ${dp?'<button class="btn f" onclick="dp.prompt()">Install app</button>':'<small>Your browser decides when installation is offered.</small>'}</div>
 <div class="card"><b>Help</b><p class="mu" style="margin:6px 0 0">Search a client to see their last cut, formula and treatment instantly. Tap <b>Add Record</b> after every visit and attach before/after photos — your history builds itself.</p></div>
-<button class="btn o f" onclick="if(confirm('Reset all data to the demo clients?')){localStorage.removeItem(KEY);location.reload()}">Reset demo data</button><p class="mu" style="text-align:center">Hair History · demo prototype · data stays on this device</p>`}
+<button class="btn o f" onclick="SB.auth.signOut().then(()=>location.reload())">Sign out</button><button class="btn o f" style="margin-top:10px;color:#b3261e" onclick="resetDemo()">Delete all clients &amp; reload demo data</button><p class="mu" style="text-align:center">Hair History · data is saved securely to your account</p>`}
 async function setAv(el){S.avatar=await rimg(el.files[0]);save();go()}
-function go(){const [p,a,b,c]=location.hash.slice(2).split('/'),C=id=>S.clients.find(x=>x.id===id);let h;
+function go(){if(!window._in)return;const [p,a,b,c]=location.hash.slice(2).split('/'),C=id=>S.clients.find(x=>x.id===id);let h;
 if(p==='clients')h=clients();else if(p==='client')h=C(a)?(b==='edit'?clientForm(C(a)):profile(C(a))):nf();else if(p==='new-client')h=clientForm();else if(p==='new')h=visitForm(C(a));
 else if(p==='visit'){const c0=C(a),v=c0&&c0.visits.find(x=>x.id===b);h=v?(c==='edit'?visitForm(c0,v):visit(c0,v)):nf()}else if(p==='settings')h=settings();else h=home();
 $('#v').innerHTML=h;scrollTo(0,0);const n={clients:'clients','client':'clients','new-client':'clients',visit:'clients',new:'new',settings:'settings'}[p]||'home';document.querySelectorAll('nav a').forEach(x=>x.classList.toggle('on',x.id==='n-'+n))}
 addEventListener('hashchange',go);addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e});
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
-go();
+const SB=supabase.createClient('https://xcvligitjxbwhustcerh.supabase.co','sb_publishable_j20njjuw30VPtOLPZBim3w_UojtqR4x');let synced={};
+async function sync(){const rows=S.clients.filter(c=>synced[c.id]!==JSON.stringify(c));if(!rows.length)return;
+const {error}=await SB.from('clients').upsert(rows.map(c=>({id:c.id,data:c,updated_at:new Date().toISOString()})));
+if(error)toast('Could not save to the cloud: '+error.message);else rows.forEach(c=>synced[c.id]=JSON.stringify(c))}
+async function loadCloud(){const {data,error}=await SB.from('clients').select('id,data');if(error){toast('Could not load clients: '+error.message);return}
+if(!data.length){S.clients=seed();await sync()}else{S.clients=data.map(r=>r.data);S.clients.forEach(c=>synced[c.id]=JSON.stringify(c))}}
+async function resetDemo(){if(!confirm('Delete ALL clients and reload the demo clients?'))return;const {error}=await SB.from('clients').delete().neq('id','');if(error){toast(error.message);return}synced={};S.clients=seed();await sync();go();toast('Demo data restored')}
+function loginView(){document.querySelector('nav').style.display='none';$('#v').innerHTML=`<div style="padding-top:60px;text-align:center"><div class="logo" style="font-size:38px">Hair History</div><p class="mu">Sign in to your salon</p></div><form onsubmit="return signIn(event)" style="margin-top:20px">${inp('Email','email','',{type:'email'})}${inp('Password','password','',{type:'password'})}<button class="btn f" type="submit">Sign in</button></form>`}
+async function signIn(e){e.preventDefault();const f=Object.fromEntries(new FormData(e.target));const {error}=await SB.auth.signInWithPassword({email:f.email,password:f.password});if(error){toast('Wrong email or password');return false}boot();return false}
+async function boot(){const {data:{session}}=await SB.auth.getSession();if(!session)return loginView();document.querySelector('nav').style.display='';await loadCloud();window._in=true;go()}
+boot();
 </script></body></html>
