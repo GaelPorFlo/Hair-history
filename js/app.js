@@ -1,14 +1,15 @@
 /* Hair History · js/app.js · v5
    Conexión a Supabase: URL y clave PÚBLICA (publishable). Los datos los protegen
    las reglas RLS de sql/03_politicas.sql. Nunca pongas aquí la clave secret / service_role. */
-const APP_V='8';
+const APP_V='9';
 const SUPABASE_URL='https://xcvligitjxbwhustcerh.supabase.co';
 const SUPABASE_KEY='sb_publishable_j20njjuw30VPtOLPZBim3w_UojtqR4x';
 const BUCKET='hairhistory-fotos';
 /* Cuenta DEMO: si esta pestaña entró al demo, TODO va a una base de mentira en memoria (js/demo.js), nunca a Supabase. */
-const DEMO=(()=>{try{return sessionStorage.getItem('hh_demo')==='1'&&!!window.HH_DEMO}catch(e){return false}})();
+let DEMO_KIND='';try{const k=sessionStorage.getItem('hh_demo');DEMO_KIND=window.HH_DEMO&&k?(k==='cliente'?'cliente':'staff'):''}catch(e){}
+const DEMO=!!DEMO_KIND;
 const LK=DEMO?'hh_last_demo':'hh_last';
-const SB=DEMO?HH_DEMO.client():supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const SB=DEMO?HH_DEMO.client(DEMO_KIND):supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const uid=()=>(window.crypto&&crypto.randomUUID)?crypto.randomUUID():'x'+Date.now().toString(36)+Math.random().toString(36).slice(2,10);
@@ -65,7 +66,7 @@ V(7,'Cobertura de canas + corte',{cut:'Bob suave',len:'A la barbilla',color:'Cob
 const PK='hairhistory_prefs';
 const prefs=(()=>{try{return {showPrice:true,tip:true,...JSON.parse(localStorage.getItem(PK))}}catch(e){return {showPrice:true,tip:true}}})();
 const savePrefs=()=>{try{localStorage.setItem(PK,JSON.stringify(prefs))}catch(e){}};
-let S={me:null,salon:{id:'',nombre:'Hair History'},team:[],equipo:[],clients:[],citas:[],ventas:{}};
+let S={me:null,mode:'',salon:{id:'',nombre:'Hair History'},team:[],equipo:[],clients:[],citas:[],ventas:{},sol:[]};
 let tab='profile',q='',sortBy='az',flt='all',dp=null,draft={},dAv='',lastLoad=0;
 
 /* ---------- Equipo y permisos (la base de datos es la que manda; esto solo ajusta la pantalla) ---------- */
@@ -108,16 +109,18 @@ async function fetchAll(table,cols,ord=['id']){let out=[],from=0;const size=1000
 async function loadTeam(){const {data,error}=await SB.from('hairhistory_staff').select('user_id,nombre,rol,activo').order('creado_en');if(error)throw error;S.team=data||[]}
 async function loadEquipo(){const {data,error}=await SB.rpc('hairhistory_equipo');if(error)throw error;S.equipo=data||[]}
 async function loadData(){
-  const [cl,vi]=await Promise.all([fetchAll('hairhistory_clientes','id,datos,creado_por,creado_por_nombre,creado_en'),fetchAll('hairhistory_visitas','id,cliente_id,estilista_id,estilista_nombre,fecha,datos')]);
+  let cl,vi;const CC='id,datos,creado_por,creado_por_nombre,creado_en',VC='id,cliente_id,estilista_id,estilista_nombre,fecha,datos';
+  try{[cl,vi]=await Promise.all([fetchAll('hairhistory_clientes',CC+',cuenta_user_id'),fetchAll('hairhistory_visitas',VC)])}
+  catch(e){[cl,vi]=await Promise.all([fetchAll('hairhistory_clientes',CC),fetchAll('hairhistory_visitas',VC)])} // aún sin el SQL 08
   const by={};
-  cl.forEach(r=>{by[r.id]={...r.datos,id:r.id,creadoPor:r.creado_por,creadoPorNombre:r.creado_por_nombre,reg:(r.datos&&r.datos.reg)||String(r.creado_en).slice(0,10),visits:[]}});
+  cl.forEach(r=>{by[r.id]={...r.datos,id:r.id,cuentaId:r.cuenta_user_id||'',creadoPor:r.creado_por,creadoPorNombre:r.creado_por_nombre,reg:(r.datos&&r.datos.reg)||String(r.creado_en).slice(0,10),visits:[]}});
   vi.forEach(r=>{const c=by[r.cliente_id];if(c)c.visits.push({...r.datos,id:r.id,dt:r.fecha,stylistId:r.estilista_id,stylist:r.estilista_nombre})});
   S.clients=Object.values(by);lastLoad=Date.now()}
 async function loadCitas(){const rows=await fetchAll('hairhistory_citas','id,cliente_id,estilista_id,estilista_nombre,inicio,duracion_min,servicio,notas,estado,visita_id,creado_por',['inicio','id']);
   S.citas=rows.map(r=>({id:r.id,cid:r.cliente_id,estId:r.estilista_id,estNom:r.estilista_nombre,t:new Date(r.inicio),dur:r.duracion_min,svc:r.servicio,notas:r.notas,estado:r.estado,visitaId:r.visita_id,by:r.creado_por}))}
 async function loadVentas(){const rows=await fetchAll('hairhistory_ventas','visita_id,estilista_id,fecha,servicio,monto,metodo',['visita_id']);S.ventas={};
   rows.forEach(r=>{S.ventas[r.visita_id]={vid:r.visita_id,estId:r.estilista_id,fecha:r.fecha,svc:r.servicio,monto:Number(r.monto),metodo:r.metodo}})}
-const cData=c=>{const {id,visits,creadoPor,creadoPorNombre,...rest}=c;return rest};
+const cData=c=>{const {id,visits,creadoPor,creadoPorNombre,cuentaId,...rest}=c;return rest};
 const vData=v=>{const {id,dt,stylist,stylistId,...rest}=v;return rest};
 async function saveClient(c,isNew){
   if(isNew){const {error}=await SB.from('hairhistory_clientes').insert({id:c.id,datos:cData(c)});if(error)throw error;c.creadoPor=S.me.id;c.creadoPorNombre=S.me.nombre}
@@ -210,14 +213,14 @@ function fdata(form){const fd=new FormData(form),o={};
 const phoneOk=p=>{const n=String(p||'').replace(/\D/g,'');return !p||(n.length>=10&&n.length<=13)};
 
 /* ---------- Inicio ---------- */
-const demoBar=()=>DEMO?`<div class="card demo"><div><b>Estás en la cuenta demo</b><small style="display:block">Salón de ejemplo: lo que hagas aquí no se guarda y desaparece al salir.</small></div><button class="btn sm" onclick="logout()">Salir del demo</button></div>`:'';
+const demoBar=()=>DEMO?`<div class="card demo"><div><b>Estás en la cuenta demo</b><small style="display:block">Salón de ejemplo: lo que hagas aquí no se guarda y desaparece al salir.</small></div><div class="da"><button class="btn sm" onclick="demoSwitch()">Ver como cliente</button><button class="btn sm o" onclick="logout()">Salir del demo</button></div></div>`:'';
 function home(){const A=S.clients,ym=today().slice(0,7),all=A.flatMap(c=>c.visits.map(v=>({c,v}))).sort((a,b)=>b.v.dt.localeCompare(a.v.dt));
   const month=all.filter(z=>z.v.dt.startsWith(ym)),mine=month.filter(z=>z.v.stylistId===S.me.id).length;
   const h=new Date().getHours(),g=h<12?'Buenos días':h<19?'Buenas tardes':'Buenas noches',r=[...A].sort((a,b)=>((last(b)||{dt:b.reg}).dt).localeCompare((last(a)||{dt:a.reg}).dt)).slice(0,5),x=all[0];
   const standalone=matchMedia('(display-mode: standalone)').matches;
   return hd(`<div class="top"><div class="brand">${MK()}<div><div class="logo">${esc(S.salon.nombre)}</div><small>Hair History</small></div></div><a href="#/settings" aria-label="Ajustes"><div class="av" style="width:44px;height:44px">${esc(ini(S.me.nombre))}</div></a></div>`,'hhome')+
 `<h1>${g}, ${esc(S.me.nombre.split(' ')[0])}</h1><p class="mu" style="margin:0 0 16px">Cada detalle, cada visita, cada vez.</p>
-${demoBar()}${prefs.tip&&!standalone&&!DEMO?`<div class="card tip"><small>Tip: agrega Hair History a tu pantalla de inicio — mira <a href="#/settings" style="text-decoration:underline">cómo</a>.</small><b onclick="prefs.tip=false;savePrefs();go(true)" style="cursor:pointer;padding:6px">✕</b></div>`:''}
+${demoBar()}${solCardTop()}${prefs.tip&&!standalone&&!DEMO?`<div class="card tip"><small>Tip: agrega Hair History a tu pantalla de inicio — mira <a href="#/settings" style="text-decoration:underline">cómo</a>.</small><b onclick="prefs.tip=false;savePrefs();go(true)" style="cursor:pointer;padding:6px">✕</b></div>`:''}
 <div class="cols"><div><div class="grid"><div class="card stat"><b>${A.length}</b><small>Clientes registrados</small></div><div class="card stat"><b>${A.filter(c=>c.reg.startsWith(ym)).length}</b><small>Nuevos este mes</small></div><div class="card stat"><b>${mine}</b><small>Mis visitas este mes</small><small style="display:block;font-size:11.5px">${month.length} en todo el salón</small></div><div class="card stat"><small>Actividad reciente</small><div style="font-size:13.5px;margin-top:6px"><b style="font-family:inherit;font-size:14px">${x?esc(x.c.name):'—'}</b>${x?esc(x.v.svc)+' · '+fmt(x.v.dt)+'<br><small>Atendió '+esc(vName(x.v))+'</small>':''}</div></div></div>
 <h2>Accesos rápidos</h2><div class="qa"><a href="#/new-client"><span>＋</span>Nuevo cliente</a><a href="#/new"><span>✂</span>Nueva visita</a><a href="#/cita-new"><span><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16"/></svg></span>Agendar cita</a></div></div>
 <div>${todayCitas()}${A.length?'':`<div class="card" style="text-align:center"><b>Aún no hay clientes</b><p class="mu" style="margin:6px 0 12px">Toca “Nuevo cliente” para registrar a la primera.${isAdmin()?' También puedes cargar clientes de ejemplo desde Ajustes.':''}</p></div>`}
@@ -395,7 +398,7 @@ function dayHTML(){const L=citasF().filter(c=>cDay(c)===AG.d).sort((a,b)=>a.t-b.
   `<a class="btn f" style="margin-top:6px" href="#/cita-new?d=${AG.d}">＋ Agendar cita este día</a>`}
 function agenda(){const chips=[['all','Todas'],['me','Mis citas'],...activeTeam().filter(x=>x.user_id!==S.me.id).map(x=>[x.user_id,x.nombre.split(' ')[0]])];
   return hd(`<div class="top"><h1 style="margin:0">Agenda</h1><div style="display:flex;gap:10px;align-items:center"><a class="btn sm" href="#/cita-new?d=${AG.d}">＋ Cita</a>${avBtn()}</div></div>`,'hlist')+
-  `<div class="chips">${chips.map(x=>`<span class="chip ${AG.f===x[0]?'on':''}" onclick="agFlt('${x[0]}')">${esc(x[1])}</span>`).join('')}<span class="chip" onclick="agToday()">Hoy</span></div>
+  `<div class="chips">${chips.map(x=>`<span class="chip ${AG.f===x[0]?'on':''}" onclick="agFlt('${x[0]}')">${esc(x[1])}</span>`).join('')}<span class="chip" onclick="agToday()">Hoy</span></div>${solCardTop()}
 <div class="agcols"><div class="card agcal">${calHTML()}</div><div class="agdayw">${dayHTML()}</div></div>`}
 
 function citaView(c){const can=canEditCita(c),k=S.clients.find(x=>x.id===c.cid);
@@ -515,7 +518,7 @@ function settings(){const me=S.me,adm=isAdmin();
 <div class="card"><b>Mi cuenta</b><div class="row"><span>Correo</span><b>${esc(me.email)}</b></div><div class="row"><span>Rol</span><b>${adm?'Administradora':'Estilista'}</b></div>
 <form onsubmit="return saveMyName(event)" style="margin-top:10px">${inp('Mi nombre (así te verá el equipo)','nombre',me.nombre,{cap:'words'})}<button class="btn o f" type="submit">Guardar nombre</button></form>
 <form onsubmit="return savePass(event)" style="margin-top:14px">${inp('Nueva contraseña (mínimo 8 caracteres)','pass','',{type:'password',ac:'new-password'})}<button class="btn o f" type="submit">Cambiar contraseña</button></form></div>
-${equipo}
+${equipo}${adm?reservasCard():''}
 <div class="card"><b>Instalar Hair History</b><p class="mu" style="margin:6px 0 10px">Agrégala a tu pantalla de inicio para abrirla como una app, en pantalla completa.</p>
 <p><b>iPhone</b><br>1. Abre este sitio en Safari.<br>2. Toca el ícono de Compartir.<br>3. Elige “Agregar a pantalla de inicio”.<br>4. Confirma.</p><p><b>Android</b><br>1. Abre este sitio en Chrome.<br>2. Abre el menú del navegador.<br>3. Elige “Instalar app” o “Agregar a pantalla de inicio”.</p>
 ${dp?'<button class="btn f" onclick="dp.prompt()">Instalar app</button>':'<small>Tu navegador decide cuándo ofrecer la instalación.</small>'}</div>
@@ -559,7 +562,7 @@ async function wipeAll(){const t=prompt('Esto borra TODOS los clientes, visitas,
 
 /* ---------- Navegación ---------- */
 const nf=()=>hd('<a href="#/home" class="mu back">‹ Inicio</a>')+`<h1>No encontrado</h1><p class="mu">Esa página ya no existe.</p><a class="btn" href="#/home">Volver al inicio</a>`;
-async function go(keep){if(!window._in)return;const [path0,qs]=location.hash.slice(2).split('?'),[p,a,b,c]=path0.split('/'),Q=new URLSearchParams(qs||''),C=id=>S.clients.find(x=>x.id===id);
+async function go(keep){if(!window._in)return;if(S.mode==='cliente')return goCliente(keep);const [path0,qs]=location.hash.slice(2).split('?'),[p,a,b,c]=path0.split('/'),Q=new URLSearchParams(qs||''),C=id=>S.clients.find(x=>x.id===id);
   window._fk=null;clearTimeout(_dt);$('#toast').style.display='none';$('#lb').style.display='none';
   const desk=isDesk(),isForm=p==='new'||p==='new-client'||p==='cita-new'||(p==='cita'&&b==='edit')||(p==='client'&&b==='edit')||(p==='visit'&&c==='edit');
   if(!['clients','client','visit'].includes(p)){q='';flt='all'}
@@ -573,11 +576,11 @@ async function go(keep){if(!window._in)return;const [path0,qs]=location.hash.sli
   else if(p==='new-client')h=clientForm();
   else if(p==='new'){const ci0=S.citas.find(x=>x.id===Q.get('cita'));h=visitForm(C(a),null,{cita:ci0?ci0.id:'',svc:ci0?ci0.svc:''})}
   else if(p==='visit'){const c0=C(a),v=c0&&c0.visits.find(x=>x.id===b);h=v?(c==='edit'&&canEditVisit(v)?visitForm(c0,v):(desk?mdWrap(visit(c0,v)):visit(c0,v))):nf()}
-  else if(p==='agenda')h=agenda();else if(p==='cita'){const ci=S.citas.find(x=>x.id===a);h=ci?(b==='edit'&&canEditCita(ci)?citaForm(ci):citaView(ci)):nf()}else if(p==='cita-new')h=citaForm(null,{cid:a,d:Q.get('d')});else if(p==='sales')h=sales();else if(p==='settings')h=settings();else h=home();
+  else if(p==='agenda')h=agenda();else if(p==='cita'){const ci=S.citas.find(x=>x.id===a);h=ci?(b==='edit'&&canEditCita(ci)?citaForm(ci):citaView(ci)):nf()}else if(p==='cita-new')h=citaForm(null,{cid:a,d:Q.get('d')});else if(p==='sales')h=sales();else if(p==='requests')h=requests();else if(p==='request')h=requestView(a);else if(p==='settings')h=settings();else h=home();
   document.body.classList.toggle('formmode',isForm);
   $('#v').innerHTML=h;const m1=$('#mdl');if(m1&&(keep||m0))m1.scrollTop=sc;
   if(!keep)scrollTo(0,0);
-  const n={clients:'clients','client':'clients','new-client':'clients',visit:'clients',new:'new',settings:'settings',agenda:'agenda',cita:'agenda','cita-new':'agenda',sales:'sales'}[p]||'home';document.querySelectorAll('nav a').forEach(x=>x.classList.toggle('on',x.id==='n-'+n));
+  const n={clients:'clients','client':'clients','new-client':'clients',visit:'clients',new:'new',settings:'settings',agenda:'agenda',cita:'agenda','cita-new':'agenda',requests:'agenda',request:'agenda',sales:'sales'}[p]||'home';document.querySelectorAll('nav a').forEach(x=>x.classList.toggle('on',x.id==='n-'+n));
   try{if(location.hash.length>2)localStorage.setItem(LK,location.hash)}catch(e){}
   afterForm()}
 addEventListener('hashchange',()=>go());addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e});
@@ -592,8 +595,8 @@ document.addEventListener('visibilitychange',async()=>{
   if(document.visibilityState==='hidden'){clearTimeout(_dt);saveDraft();return}
   if(!window._in||Date.now()-lastLoad<60000)return;
   const h=location.hash,p=h.slice(2).split('/')[0],ae=document.activeElement;
-  if(!['','home','clients','client','visit','agenda','cita','sales'].includes(p)||/\/edit$/.test(h)||(ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName)))return;
-  try{await loadTeam();await loadData();await loadCitas();await loadVentas();go(true)}catch(e){}});
+  if(!['','home','clients','client','visit','agenda','cita','sales','requests','request'].includes(p)||/\/edit$/.test(h)||(ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName)))return;
+  try{await loadTeam();await loadData();await loadCitas();await loadVentas();await loadSolic();go(true)}catch(e){}});
 
 /* ---------- Inicio de sesión y arranque ---------- */
 const navOn=on=>document.body.classList.toggle('noav',!on);
@@ -601,25 +604,30 @@ function fillNav(){const b=$('#sbb'),u=$('#sbu');if(!S.me||!b)return;
   b.innerHTML=MK()+`<div><div class="logo" style="font-size:19px">${esc(S.salon.nombre)}</div><small>Hair History</small></div>`;
   u.innerHTML=`<div class="av" style="width:38px;height:38px;font-size:14px">${esc(ini(S.me.nombre))}</div><div><b>${esc(S.me.nombre)}</b><small>${DEMO?'Cuenta demo':S.me.rol==='admin'?'Administradora':'Estilista'}</small></div>`}
 function logout(){IDB.clear().catch(()=>{});try{localStorage.removeItem(LK)}catch(e){}try{sessionStorage.removeItem('hh_demo')}catch(e){}SB.auth.signOut().then(()=>{if(DEMO)location.hash='';location.reload()})}
-function enterDemo(){try{sessionStorage.setItem('hh_demo','1');localStorage.removeItem('hh_last_demo')}catch(e){toast('Tu navegador bloquea el demo. Sal del modo privado e inténtalo otra vez.');return}IDB.clear().catch(()=>{});location.hash='';location.reload()}
-function loginView(form){navOn(false);document.body.classList.remove('formmode');
-  const head=`<div style="padding-top:56px;text-align:center">${MK('big')}<div class="logo" style="font-size:34px;margin-top:12px">Hair History</div><p class="mu">${form?'Inicia sesión en tu salón':'Expedientes digitales para tu estética'}</p></div>`;
-  $('#v').innerHTML=form
-   ?`<div class="auth">${head}<form onsubmit="return signIn(event)" style="margin-top:20px">${inp('Correo','email','',{type:'email',ac:'username'})}${inp('Contraseña','password','',{type:'password',ac:'current-password'})}<button class="btn f" type="submit">Entrar</button></form><button class="btn o f" style="margin-top:10px" onclick="loginView()">← Volver</button></div>`
-   :`<div class="auth">${head}<div style="margin-top:26px"><button class="btn f" id="b-login" onclick="loginView(true)">Iniciar sesión</button><button class="btn o f" id="b-demo" style="margin-top:12px" onclick="enterDemo()">Probar cuenta demo</button><p class="mu" style="text-align:center;font-size:13px;margin:16px 8px 0">La cuenta demo trae un salón de ejemplo con clientes, agenda y ventas. Lo que hagas ahí no se guarda y no toca datos reales.</p></div></div>`}
+function enterDemo(kind){try{sessionStorage.setItem('hh_demo',kind==='cliente'?'cliente':'staff');localStorage.removeItem('hh_last_demo')}catch(e){toast('Tu navegador bloquea el demo. Sal del modo privado e inténtalo otra vez.');return}IDB.clear().catch(()=>{});location.hash='';location.reload()}
+function loginView(form){if(!form)return landingView();navOn(false);document.body.classList.remove('formmode','cliente');
+  $('#v').innerHTML=`<div class="auth"><div style="padding-top:56px;text-align:center">${MK('big')}<div class="logo" style="font-size:34px;margin-top:12px">Hair History</div><p class="mu">Inicia sesión en tu salón</p></div><form onsubmit="return signIn(event)" style="margin-top:20px">${inp('Correo','email','',{type:'email',ac:'username'})}${inp('Contraseña','password','',{type:'password',ac:'current-password'})}<button class="btn f" type="submit">Entrar</button><button type="button" class="lnk" onclick="forgot(this.form)">Olvidé mi contraseña</button></form><button class="btn o f" style="margin-top:6px" onclick="loginView()">← Volver</button></div>`}
 function stopView(titulo,msg,retry){navOn(false);document.body.classList.remove('formmode');$('#v').innerHTML=`<div class="auth" style="padding-top:56px;text-align:center">${MK('big')}<h1 style="margin-top:14px">${titulo}</h1><p class="mu" style="margin:8px 8px 22px">${msg}</p>${retry?'<button class="btn f" onclick="location.reload()">Reintentar</button>':''}<button class="btn o f" style="margin-top:10px" onclick="logout()">Cerrar sesión</button></div>`}
-async function signIn(e){e.preventDefault();const f=Object.fromEntries(new FormData(e.target));busy(1,'Entrando…');const {error}=await SB.auth.signInWithPassword({email:f.email,password:f.password});if(error){busy(0);toast('Correo o contraseña incorrectos');return false}boot();return false}
+async function signIn(e){e.preventDefault();const f=Object.fromEntries(new FormData(e.target));busy(1,'Entrando…');const {error}=await SB.auth.signInWithPassword({email:f.email,password:f.password});if(error){busy(0);toast(mxErr(error.message));return false}boot();return false}
+async function demoSeed(){window._seeded=true;const prev=SB._role();SB._setRole('staff');try{await loadTeam();await insertDemo();SB._seedCliente()}finally{SB._setRole(prev)}}
+async function demoSwitch(){const k=S.mode==='cliente'?'staff':'cliente';window._in=false;try{sessionStorage.setItem('hh_demo',k)}catch(e){}SB._setRole(k);
+  S={me:null,mode:'',salon:{id:'',nombre:'Hair History'},team:[],equipo:[],clients:[],citas:[],ventas:{},sol:[]};CL.cta=null;CL.ok='';location.hash=k==='cliente'?'#/c':'#/home';await boot()}
 async function boot(){busy(1,'Abriendo tu salón…');
-  try{const {data:{session}}=await SB.auth.getSession();if(!session){busy(0);return loginView()}
+  try{if(DEMO&&!window._seeded)await demoSeed();
+    const {data:{session}}=await SB.auth.getSession();if(!session){busy(0);return landingView()}
+    if(RECOVERY&&!window._recDone){window._recDone=true;busy(0);return recoveryView()}
     const {data:st,error:e1}=await SB.from('hairhistory_staff').select('user_id,salon_id,nombre,rol,activo').eq('user_id',session.user.id).maybeSingle();if(e1)throw e1;
-    if(!st){busy(0);return stopView('Aún no tienes acceso','Tu cuenta todavía no está dada de alta en ningún salón. Pídele a la administradora que te agregue con este correo: <b>'+esc(session.user.email)+'</b>.')}
+    if(!st)return await clienteBoot(session);
     if(!st.activo){busy(0);return stopView('Cuenta desactivada','La administradora desactivó tu acceso. Si crees que es un error, habla con ella.')}
+    S.mode='';if(document.body.classList.contains('cliente'))clNavStaff();
     S.me={id:st.user_id,nombre:st.nombre,rol:st.rol,salonId:st.salon_id,email:session.user.email};
-    const [sr]=await Promise.all([SB.from('hairhistory_salones').select('id,nombre').eq('id',st.salon_id).maybeSingle(),loadTeam(),loadData(),loadCitas(),loadVentas()]);if(sr.error)throw sr.error;AG.f=st.rol==='admin'?'all':'me';
+    let [sr]=await Promise.all([SB.from('hairhistory_salones').select('id,nombre,reservas_activas,hora_abre,hora_cierra,dias_abierto').eq('id',st.salon_id).maybeSingle(),loadTeam(),loadData(),loadCitas(),loadVentas(),loadSolic()]);
+    if(sr.error)sr=await SB.from('hairhistory_salones').select('id,nombre').eq('id',st.salon_id).maybeSingle(); // aún sin el SQL 08
+    if(sr.error)throw sr.error;AG.f=st.rol==='admin'?'all':'me';
     S.salon=sr.data||{id:st.salon_id,nombre:'Mi estética'};
-    if(DEMO&&!window._seeded&&!S.clients.length){window._seeded=true;await insertDemo();await Promise.all([loadData(),loadCitas(),loadVentas()])}
-    fillNav();navOn(true);
-    try{const l=localStorage.getItem(LK);if((!location.hash||location.hash==='#/')&&l&&l!=='#/home')location.hash=l}catch(e){}
+    fillNav();navOn(true);fillBadge();
+    try{const l=localStorage.getItem(LK),isC=h=>/^#\/c(\/|$|\?)/.test(h||'');
+      if(isC(location.hash))location.hash='#/home';else if((!location.hash||location.hash==='#/')&&l&&l!=='#/home'&&!isC(l))location.hash=l}catch(e){}
     window._in=true;await go();busy(0)}
   catch(e){busy(0);stopView('No pudimos abrir la app','Revisa tu conexión a internet e inténtalo de nuevo.<br><small>'+esc(e.message||e)+'</small>',true)}}
 boot();
